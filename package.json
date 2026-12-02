@@ -17,7 +17,7 @@
     "@vercel/analytics": "^2.0.1",
     "exceljs": "^4.4.0",
     "mcp-handler": "^2.3.0",
-    "next": "16.4.3",
+    "next": "^16.4.6",
     "nodemailer": "^10.2.1",
     "openai": "^6.49.0",
     "qrcode": "^1.5.4",
@@ -36,7 +36,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "^16.4.6",
     "tailwindcss": "^4",
     "typescript": "^5",
     "vitest": "^4.1.12"
