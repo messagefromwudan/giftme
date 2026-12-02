@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Static launch RSVP page and its Apps Script backend (not part of the Next app).
     "public/confirma-prezenta/**",
     "apps-script/**",
+    // Vendored, minified third-party libraries of the static photo gallery.
+    "public/poze/assets/**",
   ]),
 ]);
 
