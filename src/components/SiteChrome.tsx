@@ -5,24 +5,15 @@ import { SITE } from "@/lib/catalog";
 import { getDict, href } from "@/i18n";
 import { CartLink } from "./shop/CartBits";
 import { MobileMenu } from "./MobileMenu";
+import { AdventAnnounce } from "./advent/AdventAnnounce";
+import { Pine } from "./advent/AdventDecor";
+import { Snowfall } from "./winter/Snowfall";
+import { adventSchedule } from "@/lib/pricing";
+import { WINTER_THEME } from "@/lib/season";
 
-/** Launch banner; remove after 2 Nov 2026. */
+/** Top bar: in December, the Advent calendar link with today's offer (hidden the rest of the year). */
 export function AnnounceBar({ lang }: { lang: Locale }) {
-  const t = getDict(lang).announce;
-  return (
-    // A static HTML page in /public, so a full page load (not <Link>) is intended.
-    // eslint-disable-next-line @next/next/no-html-link-for-pages
-    <a
-      href="/confirma-prezenta/"
-      className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 bg-red px-4 py-2 text-center text-sm text-white"
-    >
-      <span className="hand text-xl leading-none">{t.badge}</span>
-      <span>{t.text}</span>
-      <span className="font-semibold underline underline-offset-4">
-        {t.cta} <span aria-hidden="true">→</span>
-      </span>
-    </a>
-  );
+  return <AdventAnnounce lang={lang} schedule={adventSchedule()} />;
 }
 
 export function SiteHeader({ lang, altHref }: { lang: Locale; altHref: string }) {
@@ -79,11 +70,24 @@ export function SiteHeader({ lang, altHref }: { lang: Locale; altHref: string })
 export function SiteFooter({ lang }: { lang: Locale }) {
   const t = getDict(lang);
   return (
-    <footer className="bg-ink text-white">
+    <footer className={`bg-ink text-white ${WINTER_THEME ? "winter-footer" : ""}`}>
+      {WINTER_THEME && (
+        <div className="winter-ground" aria-hidden="true">
+          <Snowfall count={18} seed={4} />
+          <Pine className="winter-pine winter-pine--a" color="#b5121f" />
+          <Pine className="winter-pine winter-pine--b" color="#8f0b17" />
+          <Pine className="winter-pine winter-pine--c" color="#b5121f" />
+          <svg className="winter-drift" viewBox="0 0 1440 60" preserveAspectRatio="none">
+            <path d="M0 34C160 14 300 20 460 30S760 48 940 32 1260 12 1440 26V60H0Z" fill="#ffffff" opacity="0.14" />
+            <path d="M0 46C200 30 400 36 600 46S920 58 1120 44 1340 34 1440 40V60H0Z" fill="#ffffff" opacity="0.92" />
+          </svg>
+        </div>
+      )}
       {/* Extra bottom space on phones: the floating chat button must not cover the footer links. */}
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 pb-24 pt-10 sm:px-6 sm:pb-10 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="hand text-3xl text-white">{SITE.slogan[lang]}</p>
+          {WINTER_THEME && <p className="hand mt-1 text-xl text-[#ff8a92]">{t.footer.holidays}</p>}
           <p className="mt-2 text-sm text-muted-dark">
             © 2026 {SITE.legalName}. {t.footer.rights} {t.footer.practice}
           </p>

@@ -28,9 +28,11 @@ const ro = {
     home: "GiftMe! – pagina principală",
   },
   announce: {
-    badge: "Ne lansăm!",
-    text: "Luni, 2 noiembrie 2026 · ora 09:30 · CEEF, Chișinău",
-    cta: "Confirmă prezența",
+    badge: "Calendarul de Advent",
+    generic: "O ușiță nouă în fiecare zi din decembrie",
+    offer: (box: string, percent: number, price: number) => `Oferta zilei: ${box} −${percent}%, ${price} MDL azi`,
+    soon: "Ușița de azi se deschide în curând",
+    cta: "Deschide ușița",
   },
   hero: {
     eyebrow: "Cutii cadou personalizate",
@@ -41,6 +43,7 @@ const ro = {
     ctaSecondary: "Cum funcționează",
     tag: "pentru tine",
     mascotAlt: "Gifty, mascota GiftMe",
+    eyebrowWinter: "Cadouri personalizate de sărbători",
     from: "de la",
   },
   includes: {
@@ -164,6 +167,7 @@ const ro = {
     privacy: "Confidențialitate",
     terms: "Termeni",
     top: "Înapoi sus",
+    holidays: "Sărbători fericite de la echipa GiftMe!",
   },
   shop: {
     practiceTitle: "Comandă de exercițiu",
@@ -404,6 +408,7 @@ const ro = {
     you: "Tu",
     bot: "Gifty",
     bubble: ["Te ajut?", "Nu știi ce să alegi?", "Spune-mi pentru cine e cadoul!"],
+    bubbleWinter: "Cauți un cadou de sărbători?",
     bubbleClose: "Închide mesajul",
     limit: "Am ajuns la limita conversației. Pentru alte întrebări, scrie-ne sau sună-ne.",
     rate: "Prea multe mesaje. Încearcă din nou peste câteva minute.",
@@ -439,9 +444,11 @@ const en: Dict = {
     home: "GiftMe! – home page",
   },
   announce: {
-    badge: "We're launching!",
-    text: "Monday, 2 November 2026 · 9:30 · CEEF, Chișinău",
-    cta: "RSVP",
+    badge: "Advent calendar",
+    generic: "A new little door every day in December",
+    offer: (box: string, percent: number, price: number) => `Today's offer: ${box} −${percent}%, ${price} MDL today`,
+    soon: "Today's door opens soon",
+    cta: "Open the door",
   },
   hero: {
     eyebrow: "Personalized gift boxes",
@@ -452,6 +459,7 @@ const en: Dict = {
     ctaSecondary: "How it works",
     tag: "for you",
     mascotAlt: "Gifty, the GiftMe mascot",
+    eyebrowWinter: "Personalized holiday gifts",
     from: "from",
   },
   includes: {
@@ -575,6 +583,7 @@ const en: Dict = {
     privacy: "Privacy",
     terms: "Terms",
     top: "Back to top",
+    holidays: "Happy holidays from the GiftMe team!",
   },
   shop: {
     practiceTitle: "Practice-company order",
@@ -815,6 +824,7 @@ const en: Dict = {
     you: "You",
     bot: "Gifty",
     bubble: ["Can I help?", "Not sure what to pick?", "Tell me who the gift is for!"],
+    bubbleWinter: "Looking for a holiday gift?",
     bubbleClose: "Close the message",
     limit: "We've reached the conversation limit. For more questions, email or call us.",
     rate: "Too many messages. Try again in a few minutes.",

@@ -2,10 +2,17 @@
 // garland across the top, a few snowflakes and snow dots, dark-red pines with white stars and a
 // soft snow drift at the bottom. Purely decorative (aria-hidden), no images to download.
 
-const BULBS = ["#ffffff", "#ffd3d8", "#7d0a16"];
-
-/** A garland of swoops between hooks; bulbs hang along each swoop (quadratic Bézier). */
-function Garland() {
+/** A garland of swoops between hooks; bulbs hang along each swoop (quadratic Bézier).
+ *  Shared with the winter theme (hero, offers). */
+export function Garland({
+  className = "adv-garland",
+  string = "#7d0a16",
+  bulbs: colors = ["#ffffff", "#ffd3d8", "#7d0a16"],
+}: {
+  className?: string;
+  string?: string;
+  bulbs?: string[];
+}) {
   const width = 1440;
   const swoop = 240;
   const hookY = 4;
@@ -19,24 +26,24 @@ function Garland() {
     for (const t of [0.17, 0.39, 0.61, 0.83]) {
       const x = (1 - t) ** 2 * x0 + 2 * (1 - t) * t * cx + t ** 2 * x1;
       const y = (1 - t) ** 2 * hookY + 2 * (1 - t) * t * sagY + t ** 2 * hookY;
-      bulbs.push({ x, y, color: BULBS[i++ % BULBS.length], tilt: (t - 0.5) * -30 });
+      bulbs.push({ x, y, color: colors[i++ % colors.length], tilt: (t - 0.5) * -30 });
     }
   }
   return (
-    <svg className="adv-garland" viewBox={`0 0 ${width} 80`} preserveAspectRatio="xMidYMin slice">
-      <path d={path.join(" ")} fill="none" stroke="#7d0a16" strokeWidth="2.5" />
+    <svg className={className} viewBox={`0 0 ${width} 80`} preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+      <path d={path.join(" ")} fill="none" stroke={string} strokeWidth="2.5" />
       {bulbs.map((b, i) => (
         <g key={i} transform={`translate(${b.x.toFixed(1)} ${b.y.toFixed(1)}) rotate(${b.tilt.toFixed(1)})`}>
           <rect x="-3.5" y="-1" width="7" height="7" rx="1.5" fill="#2a0306" />
           <ellipse cx="0" cy="13" rx="6.5" ry="9" fill={b.color} />
-          <ellipse cx="-2" cy="10" rx="1.6" ry="3" fill="#fff" opacity={b.color === "#7d0a16" ? 0.25 : 0.7} />
+          <ellipse cx="-2" cy="10" rx="1.6" ry="3" fill="#fff" opacity={b.color === "#ffffff" || b.color === "#ffd3d8" ? 0.7 : 0.3} />
         </g>
       ))}
     </svg>
   );
 }
 
-function Snowflake({ className }: { className: string }) {
+export function Snowflake({ className }: { className: string }) {
   return (
     <svg className={`adv-flake ${className}`} viewBox="-12 -12 24 24">
       <g stroke="#fff" strokeWidth="1.3" strokeLinecap="round" fill="none">
@@ -52,7 +59,7 @@ function Snowflake({ className }: { className: string }) {
 }
 
 /** A pine of three stacked tiers with a white star on top, like the posts. */
-function Pine({ className, color }: { className: string; color: string }) {
+export function Pine({ className, color }: { className: string; color: string }) {
   return (
     <svg className={`adv-pine ${className}`} viewBox="0 0 100 160">
       <path d="M50 22L80 74H64L90 116H70L98 160H2L30 116H10L36 74H20Z" fill={color} />

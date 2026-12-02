@@ -10,6 +10,9 @@ import { SocialIcon } from "@/components/SocialIcon";
 import { JsonLd, organizationLd } from "@/lib/jsonld";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventSection } from "@/components/advent/AdventSection";
+import { Garland, Snowflake } from "@/components/advent/AdventDecor";
+import { Snowfall } from "@/components/winter/Snowfall";
+import { GIFTY, WINTER_THEME } from "@/lib/season";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const { lang } = await params;
@@ -29,10 +32,18 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       <JsonLd data={organizationLd(lang)} />
 
       {/* Hero */}
-      <section aria-labelledby="hero-title" className="bg-ink text-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 pt-4 sm:px-6 md:pt-10 md:grid-cols-[1.2fr_0.8fr] md:pb-24 md:pt-16">
+      <section aria-labelledby="hero-title" className={`bg-ink text-white ${WINTER_THEME ? "winter-hero" : ""}`}>
+        {WINTER_THEME && (
+          <>
+            <Snowfall count={40} seed={1} />
+            <Garland className="winter-garland" string="#5b5b5b" bulbs={["#ffffff", "#ffd3d8", "#e11d2e"]} />
+          </>
+        )}
+        <div
+          className={`relative mx-auto grid max-w-6xl items-center gap-10 px-4 pb-16 sm:px-6 md:grid-cols-[1.2fr_0.8fr] md:pb-24 ${WINTER_THEME ? "pt-20 md:pt-24" : "pt-4 md:pt-16"}`}
+        >
           <div className="hero-rise">
-            <p className="eyebrow !text-[#ff8a92]">{t.hero.eyebrow}</p>
+            <p className="eyebrow !text-[#ff8a92]">{WINTER_THEME ? t.hero.eyebrowWinter : t.hero.eyebrow}</p>
             <h1 id="hero-title" className="mt-4 text-[2.6rem] sm:text-6xl lg:text-7xl">
               {t.hero.title1}{" "}
               <span className="hand inline-block -rotate-2 text-[1.12em] leading-none text-red">
@@ -50,7 +61,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
             </div>
           </div>
           <div className="order-first flex justify-center md:order-none">
-            <Image src="/img/gifty-hero.svg" alt={t.hero.mascotAlt} width={360} height={440} className="gifty-hero" priority unoptimized />
+            <Image src={GIFTY.hero} alt={t.hero.mascotAlt} width={360} height={440} className="gifty-hero" priority unoptimized />
           </div>
         </div>
       </section>
@@ -92,8 +103,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       </section>
 
       {/* How it works */}
-      <section id="cum-functioneaza" aria-labelledby="how-title" className="bg-ink text-white">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+      <section id="cum-functioneaza" aria-labelledby="how-title" className="relative overflow-hidden bg-ink text-white">
+        {WINTER_THEME && <Snowfall count={26} seed={2} />}
+        <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
           <p className="eyebrow !text-[#ff8a92]">{t.how.eyebrow}</p>
           <h2 id="how-title" className="mt-2 text-4xl sm:text-5xl">
             {t.how.title}
@@ -111,8 +123,17 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       </section>
 
       {/* Offers */}
-      <section id="oferte" aria-labelledby="offers-title" className="bg-red text-white">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+      <section id="oferte" aria-labelledby="offers-title" className="relative isolate overflow-hidden bg-red text-white">
+        {WINTER_THEME && (
+          <div className="adv-decor" aria-hidden="true">
+            <Garland />
+            <Snowflake className="left-[4%] top-[18%] w-10 opacity-30" />
+            <Snowflake className="right-[6%] top-[12%] w-8 opacity-30" />
+            <Snowflake className="right-[3%] bottom-[10%] w-11 opacity-20" />
+            <Snowflake className="left-[45%] bottom-[4%] w-7 opacity-20 max-md:hidden" />
+          </div>
+        )}
+        <div className={`relative mx-auto max-w-6xl px-4 pb-16 sm:px-6 md:pb-24 ${WINTER_THEME ? "pt-24 md:pt-28" : "pt-16 md:pt-24"}`}>
           <p className="eyebrow !text-white">{t.offers.eyebrow}</p>
           <h2 id="offers-title" className="mt-2 text-4xl sm:text-5xl">
             {t.offers.title}
@@ -180,8 +201,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
       </section>
 
       {/* Contact */}
-      <section id="contact" aria-labelledby="contact-title" className="bg-ink text-white">
-        <div className="mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
+      <section id="contact" aria-labelledby="contact-title" className="relative overflow-hidden bg-ink text-white">
+        {WINTER_THEME && <Snowfall count={22} seed={3} />}
+        <div className="relative mx-auto max-w-6xl px-4 py-16 sm:px-6 md:py-24">
           <p className="eyebrow !text-[#ff8a92]">{t.contact.eyebrow}</p>
           <h2 id="contact-title" className="mt-2 text-4xl sm:text-5xl">
             {t.contact.title}

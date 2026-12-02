@@ -6,6 +6,7 @@ import type { Locale } from "@/lib/catalog";
 import { getDict } from "@/i18n";
 import { CONTACT, staticQuestions } from "@/lib/site-faq";
 import { HartaApp } from "../harta/HartaApp";
+import { GIFTY, WINTER_THEME } from "@/lib/season";
 
 // Site-wide chat with Gifty: the mascot floats bottom right (the cart lives in the sticky header,
 // top right) and opens a panel with two starting points: Harta emoției and free questions about
@@ -31,6 +32,7 @@ declare global {
 
 export function ChatWidget({ lang }: { lang: Locale }) {
   const t = getDict(lang).chat;
+  const bubbleLines = WINTER_THEME ? [t.bubbleWinter, ...t.bubble] : t.bubble;
   const [open, setOpen] = useState(false);
   // The panel mounts on first open and then stays mounted, so closing keeps the conversation.
   const [mounted, setMounted] = useState(false);
@@ -57,7 +59,7 @@ export function ChatWidget({ lang }: { lang: Locale }) {
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
     let every: ReturnType<typeof setInterval> | undefined;
     const next = () => {
-      setBubbleLine(n++ % t.bubble.length);
+      setBubbleLine(n++ % bubbleLines.length);
       setBubbleShown(true);
       hideTimer = setTimeout(() => setBubbleShown(false), BUBBLE_VISIBLE_MS);
     };
@@ -70,7 +72,7 @@ export function ChatWidget({ lang }: { lang: Locale }) {
       clearTimeout(hideTimer);
       clearInterval(every);
     };
-  }, [bubbleDismissed, t.bubble.length]);
+  }, [bubbleDismissed, bubbleLines.length]);
 
   function dismissBubble() {
     setBubbleShown(false);
@@ -140,7 +142,7 @@ export function ChatWidget({ lang }: { lang: Locale }) {
         {!open && !bubbleDismissed && (
           <div className="gifty-bubble" data-show={bubbleShown}>
             <button type="button" onClick={show} className="block text-left">
-              {t.bubble[bubbleLine]}
+              {bubbleLines[bubbleLine]}
             </button>
             <button
               type="button"
@@ -161,7 +163,7 @@ export function ChatWidget({ lang }: { lang: Locale }) {
           aria-label={open ? t.close : t.open}
           className="gifty-btn"
         >
-          <Image src="/img/gifty-thinking.svg" alt="" width={84} height={96} className="size-full" unoptimized />
+          <Image src={GIFTY.thinking} alt="" width={84} height={96} className="size-full" unoptimized />
         </button>
       </div>
 
@@ -392,7 +394,7 @@ function Linkified({ text }: { text: string }) {
 
 /** Gifty, small, next to the panel title and his replies (decorative: the name is in the text). */
 function GiftyAvatar() {
-  return <Image src="/img/gifty-hero.svg" alt="" width={40} height={40} className="size-10 shrink-0 rounded-full bg-white object-contain p-0.5" unoptimized />;
+  return <Image src={GIFTY.hero} alt="" width={40} height={40} className="size-10 shrink-0 rounded-full bg-white object-contain p-0.5" unoptimized />;
 }
 
 function CloseIcon() {
