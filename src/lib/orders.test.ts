@@ -114,6 +114,29 @@ describe.each(backends)("orders on %s", (_name, makeDb) => {
     expect(confirmed.status).toBe("received");
   });
 
+  it("an agent order placed on its advent day keeps the advent price when confirmed the next day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const day2 = new Date("2026-12-02T20:00:00+02:00");
+      vi.setSystemTime(day2);
+      const { order } = await createOrder(
+        input({ items: [{ boxId: "GM-02", quantity: 1 }], delivery: { zone: "chisinau", address: "str. Exemplu 1", date: deliveryDateBounds(day2).min } }),
+        { source: "agent_api", now: day2 },
+      );
+      expect(order.quote.offer).toEqual({ id: "ADVENT", name: "ADVENT 2.12", discount: 87 });
+      expect(order.quote.offerSource).toBe("advent");
+      expect(order.quote.total).toBe(553); // 493 + 60 MDL delivery
+      // The buyer confirms from the email on 3 December: no re-pricing, the advent price stays.
+      vi.setSystemTime(new Date("2026-12-03T09:00:00+02:00"));
+      const confirmed = await confirmOrder(order, "email-link");
+      expect(confirmed.status).toBe("received");
+      expect(confirmed.quote.offer?.name).toBe("ADVENT 2.12");
+      expect(confirmed.quote.total).toBe(553);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("is idempotent", async () => {
     const key = `test-${run}-${++n}`;
     const a = await createOrder(input(), { source: "web", idempotencyKey: key });

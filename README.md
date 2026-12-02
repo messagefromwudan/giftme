@@ -75,6 +75,20 @@ kept in memory and emails are printed to the console.
 - Anti-abuse: honeypot field, minimum time on the form, per-IP rate limits, idempotency keys,
   server-side validation of every field. Customer text is stored and shown as data only.
 
+## December Advent calendar
+
+One box a day gets a discount valid only that day (Chișinău date). To add a day, add one line to
+`ADVENT.days` in `src/lib/catalog.ts`, run `npm test`, then deploy:
+
+```ts
+{ date: "2026-12-03", boxId: "GM-05", percent: 10 },
+```
+
+Dates must be unique December dates, the box a fixed-price one (never GM-09), the percent 1–30
+(the tests check this). The site, cart, checkout, `/catalog.json`, `/llms-full.txt` and the chat
+assistant all read from that list; the discount is computed only in `src/lib/pricing.ts` and never
+stacks with other offers.
+
 ## Content rules
 
 - Never write "preț la cerere"; every price comes from the catalog.

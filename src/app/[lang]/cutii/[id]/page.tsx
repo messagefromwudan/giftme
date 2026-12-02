@@ -9,6 +9,8 @@ import { formatMDL } from "@/components/SiteChrome";
 import { JsonLd, productLd } from "@/lib/jsonld";
 import { AddToCart } from "@/components/shop/CartBits";
 import { PracticeNotice } from "@/components/shop/PracticeNotice";
+import { adventSchedule } from "@/lib/pricing";
+import { AdventBoxBadge } from "@/components/advent/AdventBadges";
 
 export function generateStaticParams() {
   return LOCALES.flatMap((lang) => BOXES.map((b) => ({ lang, id: b.slug })));
@@ -36,6 +38,7 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
   if (!box || box.slug !== id) notFound();
   const t = getDict(lang);
   const path = `/cutii/${box.slug}/`;
+  const advent = adventSchedule().filter((d) => d.boxId === box.id);
 
   return (
     <PageShell lang={lang} altHref={lang === "ro" ? `/en${path}` : path}>
@@ -76,6 +79,7 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
                 <p className="font-display text-4xl font-black">{formatMDL(box.price)}</p>
               )}
             </div>
+            {advent.length > 0 && <AdventBoxBadge lang={lang} offers={advent} />}
 
             <div className="mt-4 space-y-4">
               <AddToCart boxId={box.id} lang={lang} />

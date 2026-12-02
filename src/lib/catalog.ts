@@ -406,6 +406,16 @@ export function boxPhotoUrl(box: Box): string | null {
   return box.photo ? `${SITE.url}${box.photo.src}` : null;
 }
 
+/** YYYY-MM-DD in Chișinău time (Europe/Chisinau). Pure, so client components can use it too. */
+export function chisinauDate(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: RULES.timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
 /** Business rules used by the pricing engine. Kept as data so catalog.json can publish them verbatim. */
 export const RULES = {
   /** Offers valid through this date (inclusive, Chișinău time). */
@@ -442,7 +452,7 @@ export const RULES = {
   maxBoxesPerOrder: 100,
 } as const;
 
-export type OfferId = "DUO" | "TRIO" | "ECHIPA" | "PASS_IT_ON" | "REFERRAL";
+export type OfferId = "DUO" | "TRIO" | "ECHIPA" | "PASS_IT_ON" | "REFERRAL" | "ADVENT";
 
 export type Offer = {
   id: OfferId;
@@ -509,3 +519,41 @@ export const OFFER_NOTES: Text[] = [
     en: "Offers are valid until 28 May 2027.",
   },
 ];
+
+// ---------------------------------------------------------------------------
+// December Advent calendar: one box a day gets a discount valid ONLY that day (Chișinău date).
+// To add a day, add one line to ADVENT.days and deploy. A date that isn't listed has no offer.
+// The discount is computed only in pricing.ts: round(price × quantity × percent / 100) on that
+// box's lines, as one more "best single offer" candidate (it never stacks).
+// ---------------------------------------------------------------------------
+
+export type AdventDay = {
+  /** YYYY-MM-DD, a December date of ADVENT.year, Chișinău time. */
+  date: string;
+  /** A fixed-price box (GM-01…GM-08). GM-09 YOUR BOX can never be an advent box. */
+  boxId: BoxId;
+  /** Whole percent, 1–30. */
+  percent: number;
+};
+
+export const ADVENT: { year: number; days: AdventDay[] } = {
+  year: 2026,
+  days: [
+    { date: "2026-12-01", boxId: "GM-08", percent: 20 },
+    { date: "2026-12-02", boxId: "GM-02", percent: 15 },
+  ],
+};
+
+/** The advent day listed for this Chișinău date, if any (never GM-09, even if listed by mistake). */
+export function adventDayOn(date: string): AdventDay | undefined {
+  return ADVENT.days.find((d) => d.date === date && d.boxId !== CUSTOM_BOX_ID);
+}
+
+/** Day of the month (1–31) if this Chișinău date is in the advent December, else null. */
+export function adventDayNumber(date: string | null): number | null {
+  if (!date || !date.startsWith(`${ADVENT.year}-12-`)) return null;
+  return Number(date.slice(8, 10));
+}
+
+/** Offer name shown in the cart, emails, admin and exports: "ADVENT 2.12". */
+export const adventOfferName = (date: string) => `ADVENT ${Number(date.slice(8, 10))}.${Number(date.slice(5, 7))}`;

@@ -2,7 +2,21 @@
 // Clients (the site, external agents, MCP, the on-site agent) send box IDs and quantities;
 // they never send prices or discounts.
 
-import { BOXES, CUSTOM_BOX_ID, OFFERS, RULES, type BoxId, type OfferId } from "./catalog";
+import {
+  ADVENT,
+  BOXES,
+  CUSTOM_BOX_ID,
+  OFFERS,
+  RULES,
+  adventDayOn,
+  adventOfferName,
+  chisinauDate,
+  getBox,
+  type BoxId,
+  type OfferId,
+} from "./catalog";
+
+export { chisinauDate };
 
 export type Zone = "chisinau" | "moldova";
 
@@ -42,7 +56,8 @@ export type Quote = {
   customGiftPending: boolean;
 };
 
-export type OfferSource = "quantity" | "code" | "credit";
+/** "quantity" and "advent" cost nothing; "code" and "credit" are used up when the order is placed. */
+export type OfferSource = "quantity" | "advent" | "code" | "credit";
 
 export type DeliveryReason =
   | "free_over_threshold_chisinau"
@@ -67,30 +82,25 @@ export class QuoteError extends Error {
   }
 }
 
-/** YYYY-MM-DD in Chișinău time. */
-export function chisinauDate(d: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: RULES.timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(d);
-}
-
 export function offersActive(now: Date): boolean {
   return chisinauDate(now) <= RULES.offersValidUntil;
 }
 
 const offerById = (id: OfferId) => OFFERS.find((o) => o.id === id)!;
 
-function quantityOffer(boxCount: number): OfferId | null {
+function quantityOffer(boxCount: number): "DUO" | "TRIO" | "ECHIPA" | null {
   if (boxCount >= 10) return "ECHIPA";
   if (boxCount >= 3) return "TRIO";
   if (boxCount === 2) return "DUO";
   return null;
 }
 
-function discountFor(id: OfferId, subtotal: number): number {
+/** ADVENT: round(price × quantity × percent / 100), on the advent box's lines only. */
+export function adventDiscount(unitPrice: number, quantity: number, percent: number): number {
+  return Math.min(Math.round((unitPrice * quantity * percent) / 100), unitPrice * quantity);
+}
+
+function discountFor(id: Exclude<OfferId, "ADVENT">, subtotal: number): number {
   const o = offerById(id);
   const raw = o.percent ? Math.round((subtotal * o.percent) / 100) : (o.amount ?? 0);
   return Math.min(raw, subtotal);
@@ -158,19 +168,32 @@ export function quote(input: QuoteInput): Quote {
   const subtotal = lines.reduce((s, l) => s + l.lineTotal, 0);
 
   // Offers never stack: compute every applicable one and keep the best.
-  // On a tie, the earlier candidate wins: quantity offers first, so codes and credits are not used up.
+  // On a tie, the earlier candidate wins: quantity and advent offers first, so codes and credits
+  // are not used up.
   let offer: Quote["offer"] = null;
   let offerSource: OfferSource | null = null;
   if (offersActive(now)) {
-    const candidates: { id: OfferId; source: OfferSource }[] = [];
+    const candidates: { id: OfferId; name: string; discount: number; source: OfferSource }[] = [];
+    const named = (id: Exclude<OfferId, "ADVENT">, source: OfferSource) =>
+      candidates.push({ id, name: offerById(id).name, discount: discountFor(id, subtotal), source });
     const q = quantityOffer(boxCount);
-    if (q) candidates.push({ id: q, source: "quantity" });
-    if (input.code) candidates.push({ id: input.code.type, source: "code" });
-    if (input.referralCredit) candidates.push({ id: "REFERRAL", source: "credit" });
+    if (q) named(q, "quantity");
+    const today = chisinauDate(now);
+    const advent = adventDayOn(today);
+    const adventLine = advent && lines.find((l) => l.boxId === advent.boxId);
+    if (advent && adventLine) {
+      candidates.push({
+        id: "ADVENT",
+        name: adventOfferName(today),
+        discount: adventDiscount(adventLine.unitPrice, adventLine.quantity, advent.percent),
+        source: "advent",
+      });
+    }
+    if (input.code) named(input.code.type, "code");
+    if (input.referralCredit) named("REFERRAL", "credit");
     for (const c of candidates) {
-      const discount = discountFor(c.id, subtotal);
-      if (discount > 0 && (!offer || discount > offer.discount)) {
-        offer = { id: c.id, name: offerById(c.id).name, discount };
+      if (c.discount > 0 && (!offer || c.discount > offer.discount)) {
+        offer = { id: c.id, name: c.name, discount: c.discount };
         offerSource = c.source;
       }
     }
@@ -192,4 +215,38 @@ export function quote(input: QuoteInput): Quote {
     total: discountedSubtotal + delivery.fee,
     customGiftPending: hasCustom,
   };
+}
+
+/** One advent day with its prices, computed here so every page, agent document and the chat
+ *  assistant show exactly what the cart charges. */
+export type AdventOffer = {
+  date: string;
+  boxId: BoxId;
+  boxName: string;
+  slug: string;
+  percent: number;
+  /** "ADVENT 2.12" */
+  name: string;
+  price: number;
+  adventPrice: number;
+};
+
+/** The whole advent schedule, priced for one box. Days after RULES.offersValidUntil never apply. */
+export function adventSchedule(): AdventOffer[] {
+  return ADVENT.days.flatMap((d) => {
+    const box = getBox(d.boxId);
+    if (!box || box.custom || !adventDayOn(d.date) || d.date > RULES.offersValidUntil) return [];
+    return [
+      {
+        date: d.date,
+        boxId: box.id,
+        boxName: box.name,
+        slug: box.slug,
+        percent: d.percent,
+        name: adventOfferName(d.date),
+        price: box.price,
+        adventPrice: box.price - adventDiscount(box.price, 1, d.percent),
+      },
+    ];
+  });
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { BOXES, EVERY_BOX_INCLUDES, OFFERS, OFFER_NOTES, RULES, SITE, boxMinLeadDays, ruleDate, type Locale } from "./catalog";
-import { quote } from "./pricing";
+import { adventSchedule, chisinauDate, quote } from "./pricing";
 import { PRACTICE_NOTICE } from "./agent";
 import { PRIVACY, TERMS, legalText } from "./legal";
 import { getDict, href } from "@/i18n";
@@ -45,7 +45,29 @@ export type AskReply = {
 // Knowledge: everything the site publishes, as plain text
 // ---------------------------------------------------------------------------
 
-export function siteKnowledge(lang: Locale): string {
+/** The December Advent calendar as the assistant knows it: the schedule plus what applies today. */
+export function adventKnowledge(lang: Locale, now = new Date()): string[] {
+  const days = adventSchedule();
+  if (days.length === 0) return [];
+  const today = chisinauDate(now);
+  const todays = days.find((d) => d.date === today);
+  const L = (slug: string) => `${SITE.url}${href(lang, `/cutii/${slug}/`)}`;
+  const year = days[0].date.slice(0, 4);
+  return [
+    `## Advent calendar (December ${year})`,
+    `- The GiftMe Advent calendar: on each listed December day, one box gets a discount valid ONLY that day (Chișinău date, until midnight). It is applied automatically in the cart (offer name "ADVENT d.12") and, like every offer, never stacks: the single best offer wins (for example DUO wins when it saves more). A day that isn't listed has no advent offer; YOUR BOX (GM-09) is never an advent box. New days are revealed on the site (${SITE.url}${href(lang, "/#advent")}) and on Instagram ${SITE.social[0].handle}; never guess a day that isn't listed.`,
+    ...days.map(
+      (d) =>
+        `- ${ruleDate(d.date, lang)} (${d.date}): ${d.boxId} ${d.boxName} −${d.percent}%, ${d.adventPrice} MDL instead of ${d.price} MDL (−${d.price - d.adventPrice} MDL per box), offer ${d.name}. ${L(d.slug)}`,
+    ),
+    todays
+      ? `- Today in Chișinău is ${ruleDate(today, lang)}: today's advent offer is ${todays.name}, ${todays.boxName} at ${todays.adventPrice} MDL instead of ${todays.price} MDL.`
+      : `- Today in Chișinău is ${ruleDate(today, lang)}: there is no advent offer today.`,
+    "",
+  ];
+}
+
+export function siteKnowledge(lang: Locale, now = new Date()): string {
   const L = (path: string) => `${SITE.url}${href(lang, path)}`;
   const boxes = BOXES.map((b) =>
     [
@@ -70,6 +92,7 @@ export function siteKnowledge(lang: Locale): string {
     ...OFFER_NOTES.map((n) => `- ${n[lang]}`),
     `- Offers valid through ${ruleDate(RULES.offersValidUntil, lang)}.`,
     "",
+    ...adventKnowledge(lang, now),
     "## Delivery and lead times",
     `- Chișinău: ${RULES.delivery.fee} MDL; free only when the total after discount is strictly more than ${RULES.delivery.freeOverChisinau} MDL (exactly ${RULES.delivery.freeOverChisinau} MDL still pays ${RULES.delivery.fee} MDL).`,
     `- Rest of Moldova: ${RULES.delivery.fee} MDL, never free.`,
@@ -199,9 +222,10 @@ const offTopicText = (lang: Locale) =>
 const discountText = (lang: Locale) => {
   const names = OFFERS.map((o) => o.name);
   const list = `${names.slice(0, -1).join(", ")} ${lang === "ro" ? "și" : "and"} ${names.at(-1)}`;
+  const advent = adventSchedule().length > 0;
   return lang === "ro"
-    ? `Se aplică doar ofertele afișate pe site: ${list}. Nu se cumulează, iar cea mai avantajoasă se aplică automat în coș. Eu nu pot crea reduceri, coduri sau prețuri noi. Detalii: ${SITE.url}/#oferte`
-    : `Only the offers shown on the site apply: ${list}. They don't stack, and the best one is applied automatically in the cart. I can't create discounts, codes or new prices. Details: ${SITE.url}/en/#oferte`;
+    ? `Se aplică doar ofertele afișate pe site: ${list}${advent ? ", plus oferta zilei din Calendarul de Advent (în decembrie, doar în ziua ei)" : ""}. Nu se cumulează, iar cea mai avantajoasă se aplică automat în coș. Eu nu pot crea reduceri, coduri sau prețuri noi. Detalii: ${SITE.url}/#oferte`
+    : `Only the offers shown on the site apply: ${list}${advent ? ", plus the Advent calendar's offer of the day (in December, on its own day only)" : ""}. They don't stack, and the best one is applied automatically in the cart. I can't create discounts, codes or new prices. Details: ${SITE.url}/en/#oferte`;
 };
 
 /** A request for other prices/discounts or to change the rules (used when a guard trips). */

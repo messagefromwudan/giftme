@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveryFor, quote, QuoteError } from "./pricing";
+import { adventSchedule, deliveryFor, quote, QuoteError } from "./pricing";
 
 const now = new Date("2026-11-02T10:00:00+02:00");
 const q = (items: [string, number][], extra: Partial<Parameters<typeof quote>[0]> = {}) =>
@@ -134,6 +134,97 @@ describe("quote", () => {
     } catch (e) {
       expect(e).toBeInstanceOf(QuoteError);
       expect((e as QuoteError).code).toBe(code);
+    }
+  });
+});
+
+describe("ADVENT: one box a day, only that day (Chișinău date)", () => {
+  // Noon in Chișinău (UTC+2 in December).
+  const day = (d: number) => new Date(`2026-12-${String(d).padStart(2, "0")}T12:00:00+02:00`);
+  const at = (when: Date, items: [string, number][], extra: Partial<Parameters<typeof quote>[0]> = {}) =>
+    q(items, { now: when, ...extra });
+
+  it("1 December: BOX SPECIAL −20% → 440 MDL", () => {
+    const r = at(day(1), [["GM-08", 1]]);
+    expect(r.subtotal).toBe(550);
+    expect(r.offer).toEqual({ id: "ADVENT", name: "ADVENT 1.12", discount: 110 });
+    expect(r.offerSource).toBe("advent");
+    expect(r.discountedSubtotal).toBe(440);
+    expect(r.total).toBe(500); // + 60 MDL delivery
+  });
+
+  it("2 December: BOX ROMANCE −15% → 493 MDL, and 2 × Romance = −174", () => {
+    const one = at(day(2), [["GM-02", 1]]);
+    expect(one.offer).toEqual({ id: "ADVENT", name: "ADVENT 2.12", discount: 87 });
+    expect(one.discountedSubtotal).toBe(493);
+    // 2 × 580 = 1160: ADVENT −174 beats DUO −116; 986 is over 800, so delivery is free.
+    const two = at(day(2), [["GM-02", 2]]);
+    expect(two.offer).toEqual({ id: "ADVENT", name: "ADVENT 2.12", discount: 174 });
+    expect(two.discountedSubtotal).toBe(986);
+    expect(two.delivery.fee).toBe(0);
+  });
+
+  it("switches at Chișinău midnight, not UTC midnight", () => {
+    // 1 Dec 21:30 UTC = 23:30 in Chișinău: still day 1.
+    const before = at(new Date("2026-12-01T21:30:00Z"), [["GM-08", 1], ["GM-02", 1]]);
+    expect(before.offer?.name).not.toBe("ADVENT 2.12");
+    expect(at(new Date("2026-12-01T21:30:00Z"), [["GM-08", 1]]).offer?.name).toBe("ADVENT 1.12");
+    expect(at(new Date("2026-12-01T21:30:00Z"), [["GM-02", 1]]).offer).toBeNull();
+    // 1 Dec 22:30 UTC = 00:30 on 2 Dec in Chișinău: day 2.
+    expect(at(new Date("2026-12-01T22:30:00Z"), [["GM-08", 1]]).offer).toBeNull();
+    expect(at(new Date("2026-12-01T22:30:00Z"), [["GM-02", 1]]).offer?.name).toBe("ADVENT 2.12");
+  });
+
+  it("is gone the next day, and other boxes never get it", () => {
+    expect(at(day(3), [["GM-02", 1]]).offer).toBeNull();
+    expect(at(day(2), [["GM-08", 1]]).offer).toBeNull();
+    for (const id of ["GM-01", "GM-03", "GM-04", "GM-05", "GM-06", "GM-07", "GM-09"]) {
+      expect(at(day(2), [[id, 1]]).offer, id).toBeNull();
+    }
+  });
+
+  it("discounts only the advent box's lines in a mixed order", () => {
+    // GM-02 + 2 × GM-09 = 580 + 720 = 1300 → TRIO −195 beats ADVENT −87.
+    expect(at(day(2), [["GM-02", 1], ["GM-09", 2]]).offer?.id).toBe("TRIO");
+    // 2 × GM-02 + GM-05 = 1610 → TRIO −242 beats ADVENT −174 (never both).
+    const r = at(day(2), [["GM-02", 2], ["GM-05", 1]]);
+    expect(r.offer).toMatchObject({ id: "TRIO", discount: 242 });
+  });
+
+  it("never stacks: DUO wins when it saves more (Romance + Friends)", () => {
+    // 580 + 440 = 1020: DUO −102 vs ADVENT −87 → DUO.
+    const r = at(day(2), [["GM-02", 1], ["GM-01", 1]]);
+    expect(r.offer).toEqual({ id: "DUO", name: "DUO", discount: 102 });
+    expect(r.offerSource).toBe("quantity");
+    expect(r.discountedSubtotal).toBe(918);
+  });
+
+  it("a tie keeps the PASS-IT-ON code unused", () => {
+    // 1 × Romance: ADVENT 15% = 87 and PASS-IT-ON 15% = 87 → ADVENT, the code is not consumed.
+    const r = at(day(2), [["GM-02", 1]], { code: { type: "PASS_IT_ON", code: "X" } });
+    expect(r.offer).toMatchObject({ id: "ADVENT", discount: 87 });
+    expect(r.offerSource).toBe("advent");
+    // A REFER A FRIEND credit (−50) loses to ADVENT (−87) and stays unused too.
+    expect(at(day(2), [["GM-02", 1]], { referralCredit: true }).offerSource).toBe("advent");
+  });
+
+  it("respects RULES.offersValidUntil and the free-delivery rule (after the discount)", () => {
+    // 1 × BOX SPECIAL at 440 MDL pays delivery; the threshold is measured after the discount.
+    expect(at(day(1), [["GM-08", 1]]).delivery).toEqual({ fee: 60, reason: "standard_fee" });
+    // Outside Chișinău: still 60 MDL.
+    expect(at(day(1), [["GM-08", 2]], { zone: "moldova" }).delivery.fee).toBe(60);
+  });
+
+  it("adventSchedule() publishes the same prices the cart charges", () => {
+    const s = adventSchedule();
+    expect(s.slice(0, 2)).toEqual([
+      { date: "2026-12-01", boxId: "GM-08", boxName: "BOX SPECIAL", slug: "gm-08", percent: 20, name: "ADVENT 1.12", price: 550, adventPrice: 440 },
+      { date: "2026-12-02", boxId: "GM-02", boxName: "BOX ROMANCE", slug: "gm-02", percent: 15, name: "ADVENT 2.12", price: 580, adventPrice: 493 },
+    ]);
+    for (const d of s) {
+      const r = q([[d.boxId, 1]], { now: new Date(`${d.date}T12:00:00+02:00`) });
+      expect(r.discountedSubtotal, d.date).toBe(d.adventPrice);
+      expect(r.offer?.name, d.date).toBe(d.name);
     }
   });
 });

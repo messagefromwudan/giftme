@@ -8,6 +8,8 @@ import { BoxCard } from "@/components/BoxCard";
 import { PageShell } from "@/components/PageShell";
 import { SocialIcon } from "@/components/SocialIcon";
 import { JsonLd, organizationLd } from "@/lib/jsonld";
+import { adventSchedule } from "@/lib/pricing";
+import { AdventSection } from "@/components/advent/AdventSection";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]">): Promise<Metadata> {
   const { lang } = await params;
@@ -20,6 +22,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
   const { lang } = await params;
   if (!hasLocale(lang)) notFound();
   const t = getDict(lang);
+  const advent = adventSchedule();
 
   return (
     <PageShell lang={lang} altHref={lang === "ro" ? "/en/" : "/"}>
@@ -52,6 +55,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </div>
       </section>
 
+      {/* December Advent calendar: renders itself only from 1 to 31 December (Chișinău date). */}
+      <AdventSection lang={lang} schedule={advent} />
+
       {/* In every box */}
       <section aria-labelledby="includes-title" className="border-b border-black/10 bg-cream">
         <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -80,7 +86,7 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </h2>
         <ul className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {BOXES.map((box) => (
-            <BoxCard key={box.id} box={box} lang={lang} />
+            <BoxCard key={box.id} box={box} lang={lang} advent={advent.filter((d) => d.boxId === box.id)} />
           ))}
         </ul>
       </section>

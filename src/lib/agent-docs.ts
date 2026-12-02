@@ -3,6 +3,7 @@ import { z } from "zod";
 import { BOXES, EVERY_BOX_INCLUDES, OFFERS, RULES, SITE, boxMinLeadDays, boxPhotoUrl } from "./catalog";
 import { checkoutOpen, orderInputSchema } from "./orders";
 import { quoteInput, PRACTICE_NOTICE } from "./agent";
+import { adventSchedule } from "./pricing";
 
 // Documents for external AI agents: /openapi.json, /llms.txt, /llms-full.txt.
 // Generated from the catalog and the server's own validators, so they never drift.
@@ -230,6 +231,12 @@ export function llmsFullTxt() {
     ...OFFERS.map((o) => `- ${o.name}: ${o.summary.en}`),
     "- DUO is exactly 2 boxes, TRIO 3–9 boxes, ECHIPĂ/CLASĂ 10+ boxes. For GM-09 they discount only the 360 MDL fee.",
     "- REFER A FRIEND codes work only on a new customer's first order and never on the owner's own order.",
+    "",
+    "## Advent calendar (December, Chișinău date)",
+    "",
+    "Each listed day, one box gets a discount valid ONLY that day (Europe/Chisinau date, from 00:00 to 23:59). The server applies it automatically in the quote as one more candidate for the single best offer: it never stacks, and a bigger quantity offer (e.g. DUO) wins instead. Discount = round(price × quantity × percent / 100), only on that box's lines. A day that isn't listed has no advent offer; YOUR BOX (GM-09) is never an advent box. Offer name in quotes: \"ADVENT d.12\".",
+    "",
+    ...adventSchedule().map((d) => `- ${d.date}: ${d.boxId} ${d.boxName}, −${d.percent}% → ${d.adventPrice} MDL (from ${d.price} MDL), offer ${d.name}`),
     "",
     "## Delivery",
     "",

@@ -1,10 +1,12 @@
 import Link from "next/link";
 import type { Box, Locale } from "@/lib/catalog";
+import type { AdventOffer } from "@/lib/pricing";
+import { AdventSticker } from "./advent/AdventBadges";
 import { getDict, href } from "@/i18n";
 import { BoxImage } from "./BoxImage";
 import { formatMDL } from "./SiteChrome";
 
-export function BoxCard({ box, lang }: { box: Box; lang: Locale }) {
+export function BoxCard({ box, lang, advent = [] }: { box: Box; lang: Locale; advent?: AdventOffer[] }) {
   const t = getDict(lang).boxes;
   return (
     <li className="group relative flex flex-col overflow-hidden rounded-3xl bg-white ring-1 ring-black/10 transition hover:-translate-y-1 hover:shadow-xl">
@@ -14,6 +16,7 @@ export function BoxCard({ box, lang }: { box: Box; lang: Locale }) {
         sizes="(min-width: 1152px) 368px, (min-width: 1024px) 31vw, (min-width: 640px) 46vw, 92vw"
         className="aspect-[4/3] w-full"
       />
+      {advent.length > 0 && <AdventSticker lang={lang} offers={advent} />}
       <div className="flex flex-1 flex-col gap-2 p-5">
         <p className="text-xs font-semibold tracking-widest text-muted">{box.id}</p>
         <h3 className="text-2xl">

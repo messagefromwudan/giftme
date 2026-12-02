@@ -16,6 +16,7 @@ import {
 } from "./catalog";
 import { checkoutOpen, createOrder, deliveryDateBounds, findOrderForCustomer, patchOrder, priceOrder, type OrderSource } from "./orders";
 import { sendOrderEmails, trackUrl } from "./emails";
+import { adventSchedule } from "./pricing";
 import { publicOrder } from "./http";
 
 // One service layer for every agent surface: the REST agent API, the MCP server, the
@@ -198,7 +199,7 @@ export async function agentTrack(id: string, proof: { email?: string; token?: st
 export function catalogDocument() {
   return {
     schema_version: "1.0",
-    updated: "2026-10-25",
+    updated: "2026-12-02",
     store: {
       name: SITE.name,
       legal_name: SITE.legalName,
@@ -241,9 +242,28 @@ export function catalogDocument() {
         ECHIPA: "10 or more boxes; name or logo on boxes free",
         PASS_IT_ON: "single-use code revealed by a gift recipient; 30 days",
         REFERRAL: "a customer's personal code; first order of a new customer only; the referrer gets −50 MDL on their next order",
+        ADVENT: "December Advent calendar: on a listed day, that day's box gets its percent off on its own lines; that day only (Chișinău date)",
         GM_09: "quantity offers discount only the 360 MDL service fee, never the gift",
       },
       notes: OFFER_NOTES,
+      advent: {
+        summary:
+          "GiftMe December Advent calendar: on each listed day one box gets a discount valid ONLY that day (Chișinău date). The server applies it automatically as one more candidate for the single best offer: it never stacks with DUO, TRIO, ECHIPĂ, PASS-IT-ON or REFER A FRIEND.",
+        time_zone: RULES.timeZone,
+        discount_rule: "round(price × quantity × percent / 100), only on that day's box lines",
+        unlisted_days: "no advent offer",
+        never_advent: CUSTOM_BOX_ID,
+        days: adventSchedule().map((d) => ({
+          date: d.date,
+          box_id: d.boxId,
+          box_name: d.boxName,
+          percent: d.percent,
+          offer_name: d.name,
+          regular_price_mdl: d.price,
+          price_mdl: d.adventPrice,
+          url: { ro: `${SITE.url}/cutii/${d.slug}/`, en: `${SITE.url}/en/cutii/${d.slug}/` },
+        })),
+      },
     },
     delivery: {
       chisinau: {
