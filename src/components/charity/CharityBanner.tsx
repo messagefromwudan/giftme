@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { CHARITY, charityOpenOn, getBox, type Locale } from "@/lib/catalog";
 import { href } from "@/i18n";
+import { useCharityChoice } from "@/lib/cart";
 import { BoxImage } from "../BoxImage";
 import { useChisinauToday } from "../advent/useChisinauToday";
 
@@ -12,9 +13,13 @@ import { useChisinauToday } from "../advent/useChisinauToday";
 
 const EYEBROW = { ro: "Box Caritabil · Crăciun 2026", en: "Charity Box · Christmas 2026" };
 const PARTNERS = { ro: "GiftMe în parteneriat cu CEEF", en: "GiftMe in partnership with CEEF" };
+const PICK = { ro: "Alege boxul pe care vrei să-l donezi", en: "Pick the box you want to donate" };
+const DONATE = { ro: "Donează acest box", en: "Donate this box" };
+const DONATE_SHORT = { ro: "Donează", en: "Donate" };
 
 export function CharityBanner({ lang }: { lang: Locale }) {
   const today = useChisinauToday();
+  const charity = useCharityChoice();
   if (!today || !charityOpenOn(today)) return null;
   const t = CHARITY.text;
   const boxes = CHARITY.boxIds.map((id) => getBox(id)!);
@@ -61,17 +66,26 @@ export function CharityBanner({ lang }: { lang: Locale }) {
           </figure>
         </div>
 
-        <ul id="box-caritabil-cutii" className="mt-12 grid scroll-mt-24 grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        <p id="box-caritabil-cutii" className="hand mt-14 scroll-mt-24 text-center text-[1.9rem] leading-tight text-red sm:text-4xl">
+          {PICK[lang]} <span aria-hidden="true" className="charity-bounce inline-block">↓</span>
+        </p>
+        <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           {boxes.map((box) => (
             <li key={box.id}>
+              {/* Opens the box page with "Box Caritabil" already ticked (it can still be unticked there). */}
               <Link
                 href={href(lang, `/cutii/${box.slug}/`)}
-                className="group block h-full overflow-hidden rounded-2xl bg-white ring-1 ring-black/10 transition hover:ring-red"
+                onClick={() => charity.set(true)}
+                aria-label={`${DONATE[lang]}: ${box.name}, ${box.price} MDL`}
+                className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white ring-1 ring-black/10 transition hover:-translate-y-1 hover:shadow-lg hover:ring-2 hover:ring-red focus-visible:ring-2 focus-visible:ring-red"
               >
                 <BoxImage box={box} lang={lang} decorative sizes="(min-width: 1024px) 220px, (min-width: 640px) 30vw, 46vw" className="aspect-[4/3] w-full" />
-                <span className="block p-3">
+                <span className="flex flex-1 flex-col p-3">
                   <span className="block font-display text-base font-black leading-tight group-hover:text-red">{box.name}</span>
-                  <span className="mt-1 block text-sm text-muted">{box.price} MDL</span>
+                  <span className="mb-3 mt-1 block text-sm text-muted">{box.price} MDL</span>
+                  <span className="mt-auto flex min-h-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-red px-3 text-sm font-semibold text-white transition group-hover:bg-red-dark">
+                    <span aria-hidden="true">❤</span> {DONATE_SHORT[lang]} <span aria-hidden="true" className="transition group-hover:translate-x-0.5">→</span>
+                  </span>
                 </span>
               </Link>
             </li>

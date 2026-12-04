@@ -1079,3 +1079,15 @@
     }
   }
 }
+
+/* Box Caritabil banner: the "pick a box" arrow nudges down (still for reduced motion). */
+@keyframes charity-bounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(6px); }
+}
+.charity-bounce {
+  animation: charity-bounce 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .charity-bounce { animation: none; }
+}
