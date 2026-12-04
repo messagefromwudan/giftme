@@ -1,7 +1,6 @@
 import "server-only";
 import { z } from "zod";
 import {
-  BOXES,
   EVERY_BOX_INCLUDES,
   OFFERS,
   OFFER_NOTES,
@@ -9,6 +8,7 @@ import {
   SITE,
   boxMinLeadDays,
   editionOpenOn,
+  listedBoxes,
   ruleDate,
   type Box,
   type Locale,
@@ -63,17 +63,14 @@ export function adventKnowledge(lang: Locale, now = new Date()): string[] {
   if (days.length === 0) return [];
   const today = chisinauDate(now);
   const todays = days.find((d) => d.date === today);
-  const L = (slug: string) => `${SITE.url}${href(lang, `/cutii/${slug}/`)}`;
   const year = days[0].date.slice(0, 4);
+  const describe = (d: (typeof days)[number]) => `${d.title[lang]}. ${d.details.map((x) => x[lang]).join(" ")}`;
   return [
     `## Advent calendar (December ${year})`,
-    `- The GiftMe Advent calendar: on each listed December day, one box gets a discount valid ONLY that day (Chișinău date, until midnight). It is applied automatically in the cart (offer name "ADVENT d.12") and, like every offer, never stacks: the single best offer wins (for example DUO wins when it saves more). A day that isn't listed has no advent offer; YOUR BOX (GM-09) is never an advent box. New days are revealed on the site (${SITE.url}${href(lang, "/#advent")}) and on Instagram ${SITE.social[0].handle}; never guess a day that isn't listed.`,
-    ...days.map(
-      (d) =>
-        `- ${ruleDate(d.date, lang)} (${d.date}): ${d.boxId} ${d.boxName} −${d.percent}%, ${d.adventPrice} MDL instead of ${d.price} MDL (−${d.price - d.adventPrice} MDL per box), offer ${d.name}. ${L(d.slug)}`,
-    ),
+    `- The GiftMe Advent calendar: each listed December day has its own offer (a discount, free delivery, a free extra, a code for later…), valid ONLY on that day (Chișinău time) or in the hours it states. It is applied automatically in the cart (offer name "ADVENT d.12"). Discounts never stack: the single best offer wins (for example DUO wins when it saves more); free delivery and free extras come with any offer. Promo codes are given by the GiftMe team: never invent one. A day that isn't listed has no advent offer. New days are revealed on the site (${SITE.url}${href(lang, "/#advent")}) and on Instagram ${SITE.social[0].handle}; never guess a day that isn't listed.`,
+    ...days.map((d) => `- ${ruleDate(d.date, lang)} (${d.date}), ${d.name}: ${describe(d)}`),
     todays
-      ? `- Today in Chișinău is ${ruleDate(today, lang)}: today's advent offer is ${todays.name}, ${todays.boxName} at ${todays.adventPrice} MDL instead of ${todays.price} MDL.`
+      ? `- Today in Chișinău is ${ruleDate(today, lang)}: today's advent offer is ${todays.name}: ${describe(todays)}`
       : `- Today in Chișinău is ${ruleDate(today, lang)}: there is no advent offer today.`,
     "",
   ];
@@ -89,7 +86,8 @@ function limitedKnowledge(b: Box, lang: Locale, now: Date): string {
 
 export function siteKnowledge(lang: Locale, now = new Date()): string {
   const L = (path: string) => `${SITE.url}${href(lang, path)}`;
-  const boxes = BOXES.map((b) =>
+  // The Advent "Cutia mister" exists only on its day.
+  const boxes = listedBoxes(now).map((b) =>
     [
       `${b.id} ${b.name}: ${b.custom ? `${b.price} MDL service fee + the gift, quoted separately by the team (never estimated)` : `${b.price} MDL`}.`,
       `  Contents: ${b.contents.map((c) => c[lang]).join("; ")}.`,

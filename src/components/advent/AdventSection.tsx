@@ -15,7 +15,7 @@ import { useChisinauToday } from "./useChisinauToday";
 // The GiftMe December Advent calendar on the home page, styled like our Instagram posts: a red
 // cardboard calendar with die-cut doors. Today's door swings open in 3D the first time the
 // section comes into view. Renders only from 1 to 31 December (Chișinău date), in the browser.
-// Prices come from adventSchedule() on the server, the same numbers the cart charges.
+// Prices and texts come from adventSchedule() on the server, the same rules the cart applies.
 
 /** Visual position of each day on the wall, scattered like a real advent calendar.
  *  The DOM (and screen-reader) order stays 1…31. */
@@ -112,7 +112,10 @@ function TodayDoor({ lang, day, offer }: { lang: Locale; day: number; offer: Adv
     );
   }
 
-  const box = getBox(offer.boxId)!;
+  // One box (with its photo and price) or several (small cards), or any box / Instagram only.
+  const single = offer.boxes.length === 1 ? offer.boxes[0] : null;
+  const box = single ? getBox(single.id)! : null;
+  const showPrice = single?.offerPrice != null && single.offerPrice < single.price;
   return (
     // Keyboard users reaching the offer before the animation open the door at once.
     <div id="advent-azi" ref={stage} className="adv-stage" data-open={open} onFocus={() => setOpen(true)}>
@@ -120,34 +123,87 @@ function TodayDoor({ lang, day, offer }: { lang: Locale; day: number; offer: Adv
         <div className="adv-box">
           <div className="adv-back">
             <p className="hand text-center text-[2.3rem] leading-none text-white">{t.offerOfDay}</p>
-            <div className="relative mt-5">
-              <BoxImage
-                box={box}
-                lang={lang}
-                sizes="(min-width: 1152px) 380px, (min-width: 768px) 32vw, 72vw"
-                className="aspect-[4/3] w-full rounded-2xl ring-2 ring-white/10"
-              />
-              <Image src="/img/funda.png" alt="" width={240} height={318} sizes="64px" className="adv-bow" />
-              <p className="adv-sticker">
-                <span className="sr-only">{t.stickerLabel(offer.percent)}</span>
-                <span aria-hidden="true">−{offer.percent}%</span>
+            {box && single && (
+              <div className="relative mt-5">
+                <BoxImage
+                  box={box}
+                  lang={lang}
+                  sizes="(min-width: 1152px) 380px, (min-width: 768px) 32vw, 72vw"
+                  className="aspect-[4/3] w-full rounded-2xl ring-2 ring-white/10"
+                />
+                <Image src="/img/funda.png" alt="" width={240} height={318} sizes="64px" className="adv-bow" />
+                <p className="adv-sticker">
+                  <span className="sr-only">{t.stickerLabel(offer.sticker[lang])}</span>
+                  <span aria-hidden="true">{offer.sticker[lang]}</span>
+                </p>
+              </div>
+            )}
+            <h3 className={`text-[1.9rem] leading-tight text-white sm:text-[2.2rem] ${box ? "mt-5" : "mt-4"}`}>{offer.title[lang]}</h3>
+            {single && (
+              <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="font-display text-lg font-bold text-white/85">{single.name}</span>
+                {showPrice ? (
+                  <>
+                    <span className="sr-only">{t.oldPrice}</span>
+                    <s className="font-display text-xl font-bold text-[#a8a8a8] decoration-2">{single.price} MDL</s>
+                    <span className="sr-only">{t.newPrice}</span>
+                    <strong className="font-display text-[2.9rem] font-black leading-none text-white sm:text-6xl">{single.offerPrice} MDL</strong>
+                  </>
+                ) : (
+                  <strong className="font-display text-2xl font-black text-white">{single.price} MDL</strong>
+                )}
               </p>
-            </div>
-            <h3 className="mt-5 text-[2rem] text-white sm:text-[2.4rem]">{offer.boxName}</h3>
-            <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <span className="sr-only">{t.oldPrice}</span>
-              <s className="font-display text-xl font-bold text-[#a8a8a8] decoration-2">{offer.price} MDL</s>
-              <span className="sr-only">{t.newPrice}</span>
-              <strong className="font-display text-[2.9rem] font-black leading-none text-white sm:text-6xl">
-                {offer.adventPrice} MDL
-              </strong>
-            </p>
+            )}
+            {!single && offer.boxes.length > 1 && (
+              <ul className="mt-4 grid grid-cols-3 gap-2">
+                {offer.boxes.map((b) => {
+                  const bx = getBox(b.id)!;
+                  return (
+                    <li key={b.id}>
+                      <Link href={href(lang, `/cutii/${b.slug}/`)} className="block rounded-xl bg-white/5 p-1.5 text-white ring-1 ring-white/10 hover:bg-white/10">
+                        <BoxImage box={bx} lang={lang} decorative sizes="120px" className="aspect-[4/3] w-full rounded-lg" />
+                        <span className="mt-1 block text-[0.7rem] font-semibold leading-tight">{b.name.replace(/^BOX /, "")}</span>
+                        {b.offerPrice != null && b.offerPrice < b.price ? (
+                          <span className="block text-xs">
+                            <s className="text-white/60">{b.price}</s> <strong>{b.offerPrice} MDL</strong>
+                          </span>
+                        ) : (
+                          <span className="block text-xs text-white/80">{b.price} MDL</span>
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {offer.details.length > 0 && (
+              <ul className="mt-4 space-y-1.5 text-[0.95rem] leading-snug text-white/90">
+                {offer.details.map((d) => (
+                  <li key={d.ro} className="flex gap-2">
+                    <span aria-hidden="true" className="text-[#ff8a92]">✦</span>
+                    <span>{d[lang]}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
             <p className="adv-pill">{t.onlyToday(day)}</p>
             <div className="mt-6 flex flex-col items-start gap-3 text-white">
-              <AddToCart boxId={offer.boxId} lang={lang} />
-              <Link href={href(lang, `/cutii/${offer.slug}/`)} className="btn btn-ghost-dark">
-                {t.seeBox} <span aria-hidden="true">→</span>
-              </Link>
+              {offer.instagramOnly ? (
+                <a href={INSTAGRAM.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+                  <SocialIcon id="instagram" /> {t.instagramCta} {INSTAGRAM.handle}
+                </a>
+              ) : single ? (
+                <>
+                  <AddToCart boxId={single.id} lang={lang} />
+                  <Link href={href(lang, `/cutii/${single.slug}/`)} className="btn btn-ghost-dark">
+                    {t.seeBox} <span aria-hidden="true">→</span>
+                  </Link>
+                </>
+              ) : (
+                <a href="#cutii" className="btn btn-ghost-dark">
+                  {offer.anyBox ? t.anyBox : t.seeBoxes} <span aria-hidden="true">↓</span>
+                </a>
+              )}
             </div>
           </div>
         </div>

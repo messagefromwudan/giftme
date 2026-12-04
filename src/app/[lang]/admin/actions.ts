@@ -4,7 +4,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ADMIN_COOKIE, newSessionValue, passwordMatches, requireAdmin } from "@/lib/admin-auth";
-import { OrderError, getOrder, patchOrder, setGiftQuote, updateStatus, type GiftQuoteStatus } from "@/lib/orders";
+import { OrderError, confirmAdventPair, getOrder, patchOrder, setGiftQuote, updateStatus, type GiftQuoteStatus } from "@/lib/orders";
+import { createAdventPromoCodes } from "@/lib/codes";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/status";
 import { giftQuote, send, sendStatusEmail } from "@/lib/emails";
 import { clientIp, LIMITS, rateLimit } from "@/lib/ratelimit";
@@ -15,7 +16,7 @@ export async function login(_: unknown, form: FormData): Promise<{ error?: strin
   if (!passwordMatches(String(form.get("password") ?? ""))) return { error: "Parolă greșită." };
   // Return to the page the link pointed at (e.g. "Deschide în admin" in an email); admin paths only.
   const next = String(form.get("next") ?? "");
-  const target = /^\/admin\/(comenzi\/GM-\d{1,9}\/)?$/.test(next) ? next : "/admin/";
+  const target = /^\/admin\/(comenzi\/GM-\d{1,9}\/|advent\/)?$/.test(next) ? next : "/admin/";
   const s = newSessionValue();
   (await cookies()).set(ADMIN_COOKIE, s.value, {
     httpOnly: true,
@@ -94,5 +95,40 @@ export async function giftStep(form: FormData) {
       o.customGift.status = "bought";
     o.history.push({ status: o.status, at: new Date().toISOString(), by: "admin", note: `GM-09: ${step}` });
   });
+  revalidatePath("/admin");
+}
+
+// ---------- December Advent ----------
+
+export type PromoResult = { created?: string[]; error?: string };
+
+/** Makes promo codes for an Advent promo_code day (9.12, 15.12): random ones, or one exact code. */
+export async function makePromoCodes(_: unknown, form: FormData): Promise<PromoResult> {
+  await requireAdmin();
+  const day = String(form.get("day") ?? "");
+  const count = Math.round(Number(form.get("count") ?? 1));
+  const limitRaw = String(form.get("maxUses") ?? "").trim();
+  const maxUses = limitRaw === "" ? null : Math.round(Number(limitRaw));
+  if (maxUses !== null && (!Number.isFinite(maxUses) || maxUses < 1 || maxUses > 10000)) return { error: "Limita trebuie să fie un număr între 1 și 10000, sau goală (fără limită)." };
+  if (!Number.isFinite(count) || count < 1 || count > 200) return { error: "Poți face între 1 și 200 de coduri odată." };
+  const custom = String(form.get("custom") ?? "").trim();
+  const note = String(form.get("note") ?? "").trim().slice(0, 200);
+  try {
+    const r = await createAdventPromoCodes({ day, count, maxUses, custom: custom || undefined, note: note || undefined });
+    revalidatePath("/admin/advent");
+    if (r.taken) return { error: `Codul ${r.taken} există deja. Alege alt text.` };
+    return { created: r.created };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** referral_pair (8.12): the team checked that two orders name each other; both get the discount. */
+export async function confirmPair(form: FormData) {
+  await requireAdmin();
+  const a = await getOrder(String(form.get("a") ?? ""));
+  const b = await getOrder(String(form.get("b") ?? ""));
+  if (!a || !b) throw new Error("NOT_FOUND");
+  await confirmAdventPair(a, b, "admin");
   revalidatePath("/admin");
 }

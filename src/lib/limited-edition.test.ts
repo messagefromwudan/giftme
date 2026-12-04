@@ -67,7 +67,8 @@ describe("the GM-10 catalog entry", () => {
     expect(GM10.tagline.ro).toBe("Primul tău cadou din 2027, în culoarea anului.");
     expect(GM10.tagline.en).toBe("Your first gift of 2027, in the colour of the year.");
     expect(GM10.contents).toHaveLength(6);
-    expect(BOXES.at(-1)?.id).toBe("GM-10");
+    // After it only the Advent mystery box (GM-11), sold on 12.12 only.
+    expect(BOXES.map((b) => b.id).slice(-2)).toEqual(["GM-10", "GM-11"]);
   });
 
   it("has the closed box as main photo and the open box in the gallery, both on disk", () => {
@@ -120,7 +121,8 @@ describe("the order deadline (29 December 2026, 23:59 Chișinău time)", () => {
   const q = (iso: string) => quote({ items: [{ boxId: "GM-10", quantity: 1 }], zone: "chisinau", now: new Date(iso) });
 
   it("prices until 23:59 on the 29th and refuses from midnight", () => {
-    expect(q("2026-12-29T23:59:00+02:00").total).toBe(710);
+    // 29.12 is also the Advent day of BOX 2027 −10%: 585 + 60 MDL delivery.
+    expect(q("2026-12-29T23:59:00+02:00").total).toBe(645);
     expect(() => q("2026-12-30T00:00:00+02:00")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
     expect(() => q("2026-12-31T12:00:00+02:00")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
     // 29 Dec 22:30 UTC is already 30 Dec 00:30 in Chișinău.
@@ -140,7 +142,8 @@ describe("the order deadline (29 December 2026, 23:59 Chișinău time)", () => {
     expect(canOrder(editionView(GM10, "2027-01-15", null))).toBe(false);
     expect(orderableBoxes(new Date("2026-12-29T23:00:00+02:00")).map((b) => b.id)).toContain("GM-10");
     expect(orderableBoxes(new Date("2026-12-30T00:00:00+02:00")).map((b) => b.id)).not.toContain("GM-10");
-    expect(orderableBoxes(new Date("2026-12-30T00:00:00+02:00"))).toHaveLength(BOXES.length - 1);
+    // Everything else stays, except the mystery box, which exists only on 12.12.
+    expect(orderableBoxes(new Date("2026-12-30T00:00:00+02:00"))).toHaveLength(BOXES.length - 2);
   });
 
   it("no button before the date and the stock are known (static page before hydration)", () => {

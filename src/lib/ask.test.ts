@@ -64,8 +64,8 @@ describe("Întrebări despre GiftMe: answers match the catalog", () => {
   it("a wrong delivery threshold or an invented discount is replaced", async () => {
     script.run = says("Livrarea e gratuită peste 500 MDL.");
     expect((await ask("Cât costă livrarea?")).text).not.toContain("500");
-    script.run = says("Azi ai −25% la orice cutie!");
-    expect((await ask("Aveți reduceri?")).text).not.toContain("25%");
+    script.run = says("Azi ai −37% la orice cutie!");
+    expect((await ask("Aveți reduceri?")).text).not.toContain("37%");
     script.run = says("YOUR BOX ajunge în 1 zi.");
     expect((await ask("Cât durează YOUR BOX?")).text).not.toContain("1 zi");
   });

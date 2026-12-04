@@ -1,6 +1,7 @@
 import "server-only";
 import ExcelJS from "exceljs";
 import { STATUS_LABEL, editionNumbersText, type Order } from "./orders";
+import { adventTeamNotes } from "./emails";
 
 // Accounting export. Customer text is untrusted: cells that a spreadsheet would treat as
 // formulas (= + - @ tab CR) are prefixed with an apostrophe.
@@ -39,6 +40,7 @@ const COLUMNS: { header: string; width: number; get: (o: Order) => string | numb
   { header: "Box Caritabil", width: 10, get: (o) => (o.charity ? "Da" : "") },
   { header: "GiftMe +10% (MDL)", width: 12, get: (o) => o.quote.charity?.giftMeAdds ?? "" },
   { header: "Felicitare anonimă", width: 30, get: (o) => o.charityCard ?? "" },
+  { header: "Advent (de făcut)", width: 40, get: (o) => adventTeamNotes(o).map(([k, v]) => `${k}: ${v}`).join("; ") },
 ];
 
 export const safeCell = (v: string | number) =>

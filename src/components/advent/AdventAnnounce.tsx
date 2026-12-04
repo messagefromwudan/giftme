@@ -14,7 +14,7 @@ export function AdventAnnounce({ lang, schedule }: { lang: Locale; schedule: Adv
   if (today !== null && adventDayNumber(today) === null) return null;
   const t = getDict(lang).announce;
   const offer = today ? schedule.find((o) => o.date === today) : undefined;
-  const text = today === null ? t.generic : offer ? t.offer(offer.boxName, offer.percent, offer.adventPrice) : t.soon;
+  const text = today === null ? t.generic : offer ? t.offer(offer.title[lang]) : t.soon;
   return (
     <a
       href={`${href(lang)}#advent`}

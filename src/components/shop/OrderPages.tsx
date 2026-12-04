@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import { CHARITY, type Locale } from "@/lib/catalog";
+import { CHARITY, ruleDate, type Locale } from "@/lib/catalog";
 import type { Quote } from "@/lib/pricing";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/status";
 import { getDict, href } from "@/i18n";
@@ -23,6 +23,8 @@ export type PublicOrder = {
   quote: Quote;
   customGift?: { idea: string; status: string; amount?: number };
   referralCode?: string;
+  /** December Advent: the gift code the order earned. */
+  adventVoucher?: { code: string; percent: number; validFrom: string; validUntil: string; deliveryFrom?: string; deliveryUntil?: string };
   /** "Box Caritabil": donated through CEEF, no recipient or delivery date. */
   charity?: boolean;
 };
@@ -104,6 +106,18 @@ export function OrderCard({ lang, order, token }: { lang: Locale; order: PublicO
           <Link href={`${href(lang, "/mesaj/nou/")}?id=${order.id}&t=${token}`} className="btn btn-primary">
             🎙 {getDict(lang).msg.recordCta}
           </Link>
+        )}
+        {order.adventVoucher && (
+          <div className="rounded-2xl border-2 border-dashed border-red p-4">
+            <p className="text-sm text-muted">🎄 {t.yourVoucher}</p>
+            <p className="font-display text-2xl font-black tracking-wide">{order.adventVoucher.code}</p>
+            <p className="mt-1 text-sm">
+              −{order.adventVoucher.percent}% ·{" "}
+              {order.adventVoucher.deliveryFrom && order.adventVoucher.deliveryUntil
+                  ? t.perkVoucherDelivery(ruleDate(order.adventVoucher.deliveryFrom, lang), ruleDate(order.adventVoucher.deliveryUntil, lang))
+                  : t.perkVoucherDates(ruleDate(order.adventVoucher.validFrom, lang), ruleDate(order.adventVoucher.validUntil, lang))}
+            </p>
+          </div>
         )}
         {order.referralCode && (
           <div className="rounded-2xl bg-blush p-4">

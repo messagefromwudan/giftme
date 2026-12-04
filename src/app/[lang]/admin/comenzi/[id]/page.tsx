@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { CHARITY, RULES, getBox, ruleDate } from "@/lib/catalog";
 import { editionNumbersText, getOrder, type Order } from "@/lib/orders";
-import { recordUrl, trackUrl } from "@/lib/emails";
+import { adventTeamNotes, recordUrl, trackUrl } from "@/lib/emails";
 import { currentMessage, messageUrl, qrSvg } from "@/lib/messages";
 import { ORDER_STATUSES } from "@/lib/status";
 import { changeStatus, giftStep, quoteGift } from "../../actions";
@@ -76,6 +76,11 @@ async function Detail({ params }: { params: PageProps<"/[lang]/admin/comenzi/[id
             {o.quote.lines.map((l) => (
               <li key={l.boxId}>
                 {l.quantity} × {l.name} ({l.boxId}) = {l.lineTotal} MDL
+                {getBox(l.boxId)?.mystery && (
+                  <strong className="ml-1 rounded bg-yellow-100 px-1">
+                    de ales: {getBox(l.boxId)!.mystery!.choices.join("/").replace(/\/GM-/g, "/")}
+                  </strong>
+                )}
               </li>
             ))}
           </ul>
@@ -153,6 +158,15 @@ async function Detail({ params }: { params: PageProps<"/[lang]/admin/comenzi/[id
           </form>
           <Rows rows={Object.entries(o.emails).map(([k, v]) => [`Email ${k}`, v ?? ""])} />
         </Card>
+
+        {adventTeamNotes(o).length > 0 && (
+          <Card title="🎄 Advent: de făcut pentru această comandă">
+            <Rows rows={adventTeamNotes(o)} />
+            <Link href="/admin/advent/" className="mt-3 inline-block text-sm underline">
+              Pagina Advent (coduri, perechi) →
+            </Link>
+          </Card>
+        )}
 
         <MessageCard o={o} />
 

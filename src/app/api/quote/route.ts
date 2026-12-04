@@ -10,6 +10,9 @@ const schema = z.object({
   email: z.email().max(120).optional().or(z.literal("").transform(() => undefined)),
   /** "Box Caritabil" (website checkout). */
   charity: z.boolean().optional(),
+  /** Advent: a first order is recognised by email and phone; some vouchers depend on the delivery date. */
+  phone: z.string().max(20).optional(),
+  deliveryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("").transform(() => undefined)),
 });
 
 // Prices a cart on the server. The browser never computes prices or discounts.

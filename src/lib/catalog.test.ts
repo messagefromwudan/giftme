@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { catalogDocument } from "./agent";
 import { llmsFullTxt } from "./agent-docs";
-import { ADVENT, BOXES, CUSTOM_BOX_ID, RULES, SITE, adventDayNumber, adventDayOn, adventOfferName, getBox } from "./catalog";
+import { ADVENT, BOXES, CUSTOM_BOX_ID, RULES, SITE, adventDayNumber, adventDayOn, adventOfferName, adventTypes, getBox } from "./catalog";
 
 /** Width and height from a baseline/progressive JPEG's SOF marker. */
 function jpegSize(buf: Buffer) {
@@ -18,8 +18,8 @@ function jpegSize(buf: Buffer) {
 }
 
 describe("box photos", () => {
-  it("GM-01…GM-08 have a photo; GM-09 keeps the illustration", () => {
-    for (const b of BOXES) expect(Boolean(b.photo), b.id).toBe(b.id !== "GM-09");
+  it("every box has a photo except GM-09 and the Advent mystery box GM-11 (illustrations)", () => {
+    for (const b of BOXES) expect(Boolean(b.photo), b.id).toBe(b.id !== "GM-09" && b.id !== "GM-11");
   });
 
   it("every photo file exists in /public with the width and height the catalog declares", () => {
@@ -67,20 +67,61 @@ describe("advent schedule", () => {
     }
   });
 
-  it("uses only real fixed-price boxes (never GM-09) and a percent between 1 and 30", () => {
+  it("names only real boxes (never GM-09), whole percents between 1 and 90, valid windows and dates", () => {
+    const real = (id: string) => {
+      const box = getBox(id);
+      return Boolean(box && !box.custom && id !== CUSTOM_BOX_ID);
+    };
     for (const d of ADVENT.days) {
-      const box = getBox(d.boxId);
-      expect(box, d.date).toBeDefined();
-      expect(box!.custom, d.date).toBeUndefined();
-      expect(d.boxId, d.date).not.toBe(CUSTOM_BOX_ID);
-      expect(Number.isInteger(d.percent) && d.percent >= 1 && d.percent <= 30, d.date).toBe(true);
+      expect(d.title.ro.length > 0 && d.title.en.length > 0, d.date).toBe(true);
+      if (d.boxIds !== "all") for (const id of d.boxIds) expect(real(id), `${d.date} ${id}`).toBe(true);
+      if (d.requiresBox) expect(real(d.requiresBox), d.date).toBe(true);
+      if (d.product) expect(getBox(d.product)?.sellOn?.from, d.date).toBe(d.date);
+      const x = d.discount;
+      const pct = x && "percent" in x ? x.percent : undefined;
+      if (pct !== undefined) expect(Number.isInteger(pct) && pct >= 1 && pct <= 90, d.date).toBe(true);
+      if (x?.type === "fixed_price") expect(Number.isInteger(x.price) && x.price > 0, d.date).toBe(true);
+      if (x?.type === "nth_item_percent") expect(x.n >= 2, d.date).toBe(true);
+      if (d.window) {
+        expect(d.window.from < d.window.until, d.date).toBe(true);
+        expect(d.window.from.slice(0, 10), d.date).toBe(d.date);
+      }
+      if (d.voucher) {
+        expect(d.voucher.validFrom <= d.voucher.validUntil, d.date).toBe(true);
+        expect(d.voucher.validFrom > d.date, d.date).toBe(true);
+        for (const id of d.voucher.boxIds) expect(real(id), d.date).toBe(true);
+      }
+      if (d.deliveryDate) expect(d.deliveryDate > d.date, d.date).toBe(true);
+      if (d.instagramOnly) expect(d.discount ?? d.gift ?? d.freeDelivery ?? d.voucher, d.date).toBeUndefined();
     }
   });
 
-  it("starts with BOX SPECIAL on the 1st and BOX ROMANCE on the 2nd", () => {
-    expect(adventDayOn("2026-12-01")).toEqual({ date: "2026-12-01", boxId: "GM-08", percent: 20 });
-    expect(adventDayOn("2026-12-02")).toEqual({ date: "2026-12-02", boxId: "GM-02", percent: 15 });
+  it("keeps the first four days and has a door for every day from 1 to 31 December", () => {
+    expect(adventDayOn("2026-12-01")).toMatchObject({ boxIds: ["GM-08"], discount: { type: "percent", percent: 20 } });
+    expect(adventDayOn("2026-12-02")).toMatchObject({ boxIds: ["GM-02"], discount: { type: "percent", percent: 15 } });
     expect(adventDayOn("2026-11-30")).toBeUndefined();
+    expect(ADVENT.days.map((d) => Number(d.date.slice(8)))).toEqual(Array.from({ length: 31 }, (_, i) => i + 1));
+  });
+
+  it("says which kinds of offer each day combines", () => {
+    const t = (d: number) => adventTypes(adventDayOn(`2026-12-${String(d).padStart(2, "0")}`)!);
+    expect(t(5)).toEqual(["free_delivery"]);
+    expect(t(10)).toEqual(["percent", "time_window"]);
+    expect(t(12)).toEqual(["mystery_box"]);
+    expect(t(14)).toEqual(["percent", "first_orders"]);
+    expect(t(27)).toEqual(["new_customer", "free_delivery"]);
+    expect(t(30)).toEqual(["percent", "delivery_date_fixed"]);
+    expect(t(31)).toEqual(["issue_voucher"]);
+    // Every kind the director listed is used at least once.
+    const all = new Set(ADVENT.days.flatMap((d) => adventTypes(d)));
+    for (const k of ["percent", "nth_item_percent", "bundle_percent", "free_delivery", "fixed_price", "gift_note", "promo_code", "first_orders", "time_window", "new_customer", "issue_voucher", "referral_pair", "mystery_box", "delivery_date_fixed"]) {
+      expect(all.has(k as never), k).toBe(true);
+    }
+  });
+
+  it("names no other shop or product brand in any title or text (GiftMe's own Instagram page is fine)", () => {
+    const text = JSON.stringify(ADVENT.days);
+    for (const brand of ["Glovo", "Coca", "Starbucks", "Lindt", "IKEA"]) expect(text).not.toContain(brand);
   });
 
   it("names the offer \"ADVENT d.12\" and knows which dates are in the calendar", () => {

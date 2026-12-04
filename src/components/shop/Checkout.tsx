@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CHARITY, CUSTOM_BOX_ID, RULES, type Locale } from "@/lib/catalog";
+import { CHARITY, CUSTOM_BOX_ID, RULES, getBox, ruleDate, type Locale } from "@/lib/catalog";
 import { useCart } from "@/lib/cart";
 import { getDict, href } from "@/i18n";
 import { QuoteSummary } from "./QuoteSummary";
+import { perkText } from "@/lib/advent-text";
 import { PracticeNotice } from "./PracticeNotice";
 import { useQuote } from "./useQuote";
 import { CharityOption } from "../charity/CharityOption";
 import { useCharity } from "../charity/useCharity";
+import { useEditionFreeNumbers } from "../limited/useEditionStock";
 
 type Form = {
   recipient: string;
@@ -30,6 +32,15 @@ type Form = {
   code: string;
   notes: string;
   charityCard: string;
+  // Advent extras (shown only when the day's offer asks for them).
+  childName: string;
+  editionNumber: string;
+  engravingNames: string;
+  pairWith: string;
+  secondOn: boolean;
+  secondBox: string;
+  secondName: string;
+  secondAddress: string;
   acceptTerms: boolean;
   acceptCustomTerms: boolean;
   website: string;
@@ -53,6 +64,14 @@ const EMPTY: Form = {
   code: "",
   notes: "",
   charityCard: "",
+  childName: "",
+  editionNumber: "",
+  engravingNames: "",
+  pairWith: "",
+  secondOn: false,
+  secondBox: "",
+  secondName: "",
+  secondAddress: "",
   acceptTerms: false,
   acceptCustomTerms: false,
   website: "",
@@ -77,7 +96,27 @@ export function Checkout({ lang }: { lang: Locale }) {
   const boxCount = cart.count;
   // Box Caritabil: the box is donated through CEEF, so no recipient, personalization or address.
   const charity = useCharity(cart.items.map((i) => i.boxId)).active;
-  const { data, loading, error: quoteError } = useQuote(cart.items, { zone: f.zone, code: appliedCode, email: f.email, charity });
+  const { data, loading, error: quoteError } = useQuote(cart.items, {
+    zone: f.zone,
+    code: appliedCode,
+    email: f.email,
+    phone: f.phone,
+    date: f.date,
+    charity,
+  });
+
+  // Advent: what today's offer gives this cart, as the server priced it.
+  const perks = data?.quote.adventPerks ?? [];
+  const giftFields = new Set(perks.flatMap((p) => (p.kind === "gift" ? p.fields : [])));
+  const pairPerk = perks.find((p) => p.kind === "pair");
+  const secondPerk = perks.find((p) => p.kind === "free_delivery" && p.secondAddress);
+  const second = Boolean(secondPerk && f.secondOn && !charity);
+  const secondBoxes = (data?.quote.lines ?? []).filter((l) => !getBox(l.boxId)?.custom);
+  const fixedDate = data?.deliveryDates.fixed ? data.deliveryDates.min : null;
+  const date = fixedDate ?? f.date;
+  const editionLine = giftFields.has("editionNumber") ? data?.quote.lines.find((l) => getBox(l.boxId)?.limited) : undefined;
+  const freeNumbers = useEditionFreeNumbers(editionLine?.boxId ?? null);
+  const hasAdventFields = !charity && (giftFields.size > 0 || Boolean(pairPerk) || Boolean(secondPerk));
 
   // Restore a draft (without consents or the honeypot) so a reload doesn't lose typing.
   useEffect(() => {
@@ -95,7 +134,19 @@ export function Checkout({ lang }: { lang: Locale }) {
     } catch {}
   }, [f]);
 
-  const HINTED: (keyof Form)[] = ["occasion", "engraving", "labels", "perBoxNames", "giftIdea", "email", "charityCard", ...(hasCustom ? ["date" as const] : [])];
+  const HINTED: (keyof Form)[] = [
+    "occasion",
+    "engraving",
+    "labels",
+    "perBoxNames",
+    "giftIdea",
+    "email",
+    "charityCard",
+    "editionNumber",
+    "engravingNames",
+    "pairWith",
+    ...(hasCustom || fixedDate ? ["date" as const] : []),
+  ];
   const inp = (id: keyof Form) => {
     const described = [HINTED.includes(id) && `f-${id}-hint`, errors[id] && `f-${id}-err`].filter(Boolean).join(" ");
     return {
@@ -131,9 +182,13 @@ export function Checkout({ lang }: { lang: Locale }) {
     if (!charity) {
       req("recipient", f.recipient.trim().length >= 1);
       req("address", f.address.trim().length >= 5);
-      req("date", Boolean(f.date));
+      req("date", Boolean(date));
       const dates = data?.deliveryDates;
-      if (f.date && dates && (f.date < dates.min || f.date > dates.max)) e.date = t.dateRange(dates.min, dates.max);
+      if (date && dates && (date < dates.min || date > dates.max)) e.date = t.dateRange(dates.min, dates.max);
+      if (second) {
+        req("secondName", f.secondName.trim().length >= 1);
+        req("secondAddress", f.secondAddress.trim().length >= 5);
+      }
       if (f.zone === "moldova") req("city", f.city.trim().length >= 2);
     }
     req("name", f.name.trim().length >= 2);
@@ -167,8 +222,17 @@ export function Checkout({ lang }: { lang: Locale }) {
             : {
                 recipient: { name: f.recipient },
                 personalization: { occasion: f.occasion, engraving: f.engraving, labels: f.labels, perBoxNames: f.perBoxNames },
-                delivery: { zone: f.zone, city: f.city, address: f.address, date: f.date },
+                delivery: { zone: f.zone, city: f.city, address: f.address, date },
                 payment: f.payment,
+                advent: {
+                  childName: giftFields.has("childName") ? f.childName : "",
+                  editionNumber: giftFields.has("editionNumber") && f.editionNumber ? Number(f.editionNumber) : undefined,
+                  engravingNames: giftFields.has("engravingNames") ? f.engravingNames : "",
+                  pairWith: pairPerk ? f.pairWith : "",
+                  secondAddress: second
+                    ? { name: f.secondName, address: f.secondAddress, boxId: f.secondBox || secondBoxes[0]?.boxId }
+                    : undefined,
+                },
               }),
           customGift: hasCustom ? { idea: f.giftIdea } : undefined,
           code: appliedCode || undefined,
@@ -199,6 +263,10 @@ export function Checkout({ lang }: { lang: Locale }) {
                   ? t.errSoldOut
                   : json.error === "EDITION_CLOSED"
                     ? t.errEditionClosed
+                : json.error === "NOT_ON_SALE"
+                  ? t.errNotOnSale
+                : json.error === "SECOND_ADDRESS_NOT_AVAILABLE"
+                  ? t.errSecondAddress
                 : json.error === "INVALID_INPUT" || json.error === "INVALID_DATE"
                   ? t.fixErrors
                   : t.errGeneric,
@@ -303,17 +371,89 @@ export function Checkout({ lang }: { lang: Locale }) {
                   <Field id="address" label={t.address} error={errors.address} required>
                     <input {...inp("address")} value={f.address} onChange={(e) => set("address", e.target.value)} maxLength={200} autoComplete="street-address" />
                   </Field>
-                  <Field id="date" label={t.date} hint={hasCustom ? t.customLeadHint(RULES.custom.minLeadDays) : undefined} error={errors.date} required>
+                  <Field
+                    id="date"
+                    label={t.date}
+                    hint={fixedDate ? t.fixedDateHint(ruleDate(fixedDate, lang)) : hasCustom ? t.customLeadHint(RULES.custom.minLeadDays) : undefined}
+                    error={errors.date}
+                    required
+                  >
                     <input
                       {...inp("date")}
                       type="date"
-                      value={f.date}
+                      value={date}
+                      readOnly={Boolean(fixedDate)}
                       min={data?.deliveryDates.min}
                       max={data?.deliveryDates.max}
                       onChange={(e) => set("date", e.target.value)}
                     />
                   </Field>
                 </Section>
+
+                {hasAdventFields && (
+                  <Section title={`🎄 ${t.adventTitle}`}>
+                    {perks
+                      .filter((p) => p.kind === "gift" || p.kind === "pair")
+                      .map((p, i) => (
+                        <p key={i} className="text-sm">
+                          <strong>{p.name}</strong> · {perkText(p, lang)}
+                        </p>
+                      ))}
+                    {giftFields.has("childName") && (
+                      <Field id="childName" label={t.childName}>
+                        <input {...inp("childName")} value={f.childName} onChange={(e) => set("childName", e.target.value)} maxLength={60} autoComplete="off" />
+                      </Field>
+                    )}
+                    {giftFields.has("editionNumber") && editionLine && (
+                      <Field id="editionNumber" label={t.editionNumber} hint={t.editionNumberHint}>
+                        <select {...inp("editionNumber")} value={f.editionNumber} onChange={(e) => set("editionNumber", e.target.value)}>
+                          <option value="">{t.editionNumberAny}</option>
+                          {(freeNumbers ?? []).map((n) => (
+                            <option key={n} value={String(n)}>
+                              {String(n).padStart(2, "0")}
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                    )}
+                    {giftFields.has("engravingNames") && (
+                      <Field id="engravingNames" label={t.engravingNames} hint={t.engravingNamesHint}>
+                        <input {...inp("engravingNames")} value={f.engravingNames} onChange={(e) => set("engravingNames", e.target.value)} maxLength={80} />
+                      </Field>
+                    )}
+                    {pairPerk && (
+                      <Field id="pairWith" label={t.pairWith} hint={t.pairWithHint}>
+                        <input {...inp("pairWith")} value={f.pairWith} onChange={(e) => set("pairWith", e.target.value)} maxLength={120} autoComplete="off" />
+                      </Field>
+                    )}
+                    {secondPerk && (
+                      <>
+                        <Check id="secondOn" checked={f.secondOn} onChange={(v) => set("secondOn", v)}>
+                          {t.secondOn}
+                        </Check>
+                        {f.secondOn && (
+                          <>
+                            <Field id="secondBox" label={t.secondBox}>
+                              <select {...inp("secondBox")} value={f.secondBox || secondBoxes[0]?.boxId || ""} onChange={(e) => set("secondBox", e.target.value)}>
+                                {secondBoxes.map((l) => (
+                                  <option key={l.boxId} value={l.boxId}>
+                                    {l.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </Field>
+                            <Field id="secondName" label={t.secondName} error={errors.secondName} required>
+                              <input {...inp("secondName")} value={f.secondName} onChange={(e) => set("secondName", e.target.value)} maxLength={80} autoComplete="off" />
+                            </Field>
+                            <Field id="secondAddress" label={t.secondAddress} error={errors.secondAddress} required>
+                              <input {...inp("secondAddress")} value={f.secondAddress} onChange={(e) => set("secondAddress", e.target.value)} maxLength={200} />
+                            </Field>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </Section>
+                )}
               </>
             )}
 
@@ -408,7 +548,22 @@ export function Checkout({ lang }: { lang: Locale }) {
             </button>
           </form>
         ) : (
-          <Review lang={lang} f={f} hasCustom={hasCustom} charity={charity} onEdit={() => setStep("form")}>
+          <Review
+            lang={lang}
+            f={{ ...f, date }}
+            hasCustom={hasCustom}
+            charity={charity}
+            advent={[
+              ...(giftFields.has("childName") ? [[t.childName, f.childName] as [string, string]] : []),
+              ...(giftFields.has("editionNumber") ? [[t.editionNumber, f.editionNumber || t.editionNumberAny] as [string, string]] : []),
+              ...(giftFields.has("engravingNames") ? [[t.engravingNames, f.engravingNames] as [string, string]] : []),
+              ...(pairPerk ? [[t.pairWith, f.pairWith] as [string, string]] : []),
+              ...(second
+                ? [[t.secondAddress, `${getBox(f.secondBox || secondBoxes[0]?.boxId || "")?.name ?? ""} → ${f.secondName} · ${f.secondAddress}`] as [string, string]]
+                : []),
+            ]}
+            onEdit={() => setStep("form")}
+          >
             {submitError && (
               <p role="alert" className="font-medium text-red-dark">
                 {submitError}
@@ -423,8 +578,10 @@ export function Checkout({ lang }: { lang: Locale }) {
 
       <aside className="h-fit rounded-3xl bg-cream p-6 lg:sticky lg:top-24">
         <QuoteSummary lang={lang} quote={data?.quote ?? null} loading={loading} showFreeHint={!charity && f.zone === "chisinau"} thumbs />
-        {(quoteError === "SOLD_OUT" || quoteError === "EDITION_CLOSED") && (
-          <p className="text-sm font-medium text-red-dark">{quoteError === "SOLD_OUT" ? t.errSoldOut : t.errEditionClosed}</p>
+        {(quoteError === "SOLD_OUT" || quoteError === "EDITION_CLOSED" || quoteError === "NOT_ON_SALE") && (
+          <p className="text-sm font-medium text-red-dark">
+            {quoteError === "SOLD_OUT" ? t.errSoldOut : quoteError === "NOT_ON_SALE" ? t.errNotOnSale : t.errEditionClosed}
+          </p>
         )}
       </aside>
     </div>
@@ -523,6 +680,7 @@ function Review({
   f,
   hasCustom,
   charity,
+  advent,
   onEdit,
   children,
 }: {
@@ -530,6 +688,8 @@ function Review({
   f: Form;
   hasCustom: boolean;
   charity: boolean;
+  /** Advent extras the customer filled in, as [label, value]. */
+  advent: [string, string][];
   onEdit: () => void;
   children: ReactNode;
 }) {
@@ -550,6 +710,7 @@ function Review({
         [t.perBoxNames, f.perBoxNames],
         ...(hasCustom ? [[t.giftIdea, f.giftIdea] as [string, string]] : []),
         [t.s3, `${f.zone === "chisinau" ? t.zoneChisinau : f.city} · ${f.address} · ${f.date}`],
+        ...advent,
         [t.s4, `${f.name} · ${f.email} · ${f.phone}`],
         [t.s5, f.payment === "cash" ? t.cash : `${t.transfer}. ${t.transferHint}`],
         [t.notes, f.notes],

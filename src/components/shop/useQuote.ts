@@ -8,13 +8,14 @@ export type QuoteResponse = {
   quote: Quote;
   code?: { code: string; applied: boolean; rejected?: string };
   checkoutOpen: boolean;
-  deliveryDates: { min: string; max: string };
+  /** min = max (and fixed) on an Advent delivery_date_fixed day. */
+  deliveryDates: { min: string; max: string; fixed?: true };
 };
 
 /** Asks the server to price the cart. Debounced; the last request wins. */
 export function useQuote(
   items: CartItem[],
-  opts: { zone?: "chisinau" | "moldova"; code?: string; email?: string; charity?: boolean } = {},
+  opts: { zone?: "chisinau" | "moldova"; code?: string; email?: string; phone?: string; date?: string; charity?: boolean } = {},
 ) {
   const [data, setData] = useState<QuoteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +27,8 @@ export function useQuote(
     code: opts.code || undefined,
     email: opts.email && /.+@.+\..+/.test(opts.email) ? opts.email : undefined,
     charity: opts.charity || undefined,
+    phone: opts.phone && /^\+?[\d\s()-]{6,20}$/.test(opts.phone.trim()) ? opts.phone.trim() : undefined,
+    deliveryDate: opts.date || undefined,
   });
 
   useEffect(() => {

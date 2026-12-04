@@ -15,7 +15,8 @@ export type BoxId =
   | "GM-07"
   | "GM-08"
   | "GM-09"
-  | "GM-10";
+  | "GM-10"
+  | "GM-11";
 
 export type Motif =
   | "friends"
@@ -27,7 +28,8 @@ export type Motif =
   | "teacher"
   | "special"
   | "custom"
-  | "newyear";
+  | "newyear"
+  | "mystery";
 
 export type Box = {
   id: BoxId;
@@ -54,6 +56,10 @@ export type Box = {
   accent?: string;
   /** Numbered limited edition: stock and numbers live in the database (see LimitedEdition). */
   limited?: LimitedEdition;
+  /** Shown and orderable only between these Chișinău dates, inclusive (the Advent "Cutia mister"). */
+  sellOn?: { from: string; until: string };
+  /** A mystery box: the team picks one of these boxes for the order (shown in the admin). */
+  mystery?: { choices: BoxId[] };
 };
 
 export type LimitedEdition = {
@@ -459,6 +465,36 @@ export const BOXES: Box[] = [
       },
     ],
   },
+  {
+    id: "GM-11",
+    slug: "gm-11",
+    name: "CUTIA MISTER",
+    price: 449,
+    tagline: {
+      ro: "Un box întreg, ales de noi. Afli care e abia când îl deschizi.",
+      en: "A whole box, picked by us. You find out which one only when you open it.",
+    },
+    description: {
+      ro: "Doar pe 12 decembrie, în Calendarul de Advent: unul dintre boxurile ROMANCE, CREATIVE, BEAUTY sau SPECIAL (450–580 MDL), la 449 MDL. Noi alegem boxul, tu te bucuri de surpriză.",
+      en: "Only on 12 December, in the Advent calendar: one of our ROMANCE, CREATIVE, BEAUTY or SPECIAL boxes (450–580 MDL), for 449 MDL. We pick the box, you enjoy the surprise.",
+    },
+    contents: [
+      {
+        ro: "Unul dintre boxurile BOX ROMANCE, BOX CREATIVE, BOX BEAUTY sau BOX SPECIAL, ales de echipa GiftMe",
+        en: "One of BOX ROMANCE, BOX CREATIVE, BOX BEAUTY or BOX SPECIAL, picked by the GiftMe team",
+      },
+      { ro: "Ambalaj-surpriză: afli care box e abia când îl deschizi", en: "Surprise wrapping: you find out which box it is only when you open it" },
+    ],
+    occasions: [
+      { ro: "Surpriză", en: "Surprise" },
+      { ro: "Cadou de sărbători", en: "Holiday gift" },
+      { ro: "Schimb de cadouri", en: "Gift exchange" },
+    ],
+    tags: ["mystery", "surprise", "holidays", "advent", "gift-exchange"],
+    motif: "mystery",
+    sellOn: { from: "2026-12-12", until: "2026-12-12" },
+    mystery: { choices: ["GM-02", "GM-04", "GM-05", "GM-08"] },
+  },
 ];
 
 export const CUSTOM_BOX_ID: BoxId = "GM-09";
@@ -488,9 +524,18 @@ export const LIMITED_BOXES = (): Box[] => BOXES.filter((b) => b.limited);
  *  aren't limited editions are always orderable. */
 export const editionOpenOn = (box: Box, date: string) => !box.limited || date <= box.limited.ordersUntil;
 
-/** Boxes that can still be ordered today (limited editions drop out after their last day). Sold-out
- *  stock is not known here: it is in the database and checked when the order is placed. */
-export const orderableBoxes = (now = new Date()): Box[] => BOXES.filter((b) => editionOpenOn(b, chisinauDate(now)));
+/** False outside box.sellOn (the Advent "Cutia mister" exists only on its day); true for every other box. */
+export const boxOnSaleOn = (box: Box, date: string) => !box.sellOn || (date >= box.sellOn.from && date <= box.sellOn.until);
+
+/** Boxes that can still be ordered today (limited editions drop out after their last day, a box with
+ *  sellOn exists only on its days). Sold-out stock is not known here: it is in the database and
+ *  checked when the order is placed. */
+export const orderableBoxes = (now = new Date()): Box[] =>
+  BOXES.filter((b) => editionOpenOn(b, chisinauDate(now)) && boxOnSaleOn(b, chisinauDate(now)));
+
+/** Boxes listed on the site, the catalog and for agents on this date: every box except one with
+ *  sellOn outside its days (closed limited editions stay listed, shown as closed). */
+export const listedBoxes = (now = new Date()): Box[] => BOXES.filter((b) => boxOnSaleOn(b, chisinauDate(now)));
 
 /** The number printed on the box: "Nr. 07/50". */
 export const editionLabel = (n: number, total: number) =>
@@ -509,6 +554,28 @@ export function chisinauDate(d: Date): string {
     month: "2-digit",
     day: "2-digit",
   }).format(d);
+}
+
+/** "YYYY-MM-DDTHH:MM" in Chișinău time (24 h): compares as a string, like the Advent time windows. */
+export function chisinauDateTime(d: Date): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: RULES.timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(d);
+  const v = (t: string) => parts.find((p) => p.type === t)!.value;
+  return `${v("year")}-${v("month")}-${v("day")}T${v("hour")}:${v("minute")}`;
+}
+
+/** The next calendar day of a YYYY-MM-DD date. */
+export function nextDate(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }
 
 /** Business rules used by the pricing engine. Kept as data so catalog.json can publish them verbatim. */
@@ -547,7 +614,7 @@ export const RULES = {
   maxBoxesPerOrder: 100,
 } as const;
 
-export type OfferId = "DUO" | "TRIO" | "ECHIPA" | "PASS_IT_ON" | "REFERRAL" | "ADVENT";
+export type OfferId = "DUO" | "TRIO" | "ECHIPA" | "PASS_IT_ON" | "REFERRAL" | "ADVENT" | "VOUCHER";
 
 export type Offer = {
   id: OfferId;
@@ -616,34 +683,320 @@ export const OFFER_NOTES: Text[] = [
 ];
 
 // ---------------------------------------------------------------------------
-// December Advent calendar: one box a day gets a discount valid ONLY that day (Chișinău date).
-// To add a day, add one line to ADVENT.days and deploy. A date that isn't listed has no offer.
-// The discount is computed only in pricing.ts: round(price × quantity × percent / 100) on that
-// box's lines, as one more "best single offer" candidate (it never stacks).
+// December Advent calendar. Each December day (Chișinău date) can have its own kind of offer; a
+// date that isn't listed has no offer. To add or change a day, edit its line in ADVENT.days and
+// deploy. Everything is computed on the server, in pricing.ts:
+// - the day's DISCOUNT is one more "best single offer" candidate: it never stacks with DUO, TRIO,
+//   ECHIPĂ, codes, credits or another Advent discount; the biggest saving wins;
+// - free delivery, a gift note, a voucher or a fixed delivery date are not discounts: like free
+//   delivery over 800 MDL, they come with any offer, as long as the order meets the day's
+//   conditions (its boxes, requiresBox, requiresOtherBox, minBoxes, new_customer, the time window).
+// The day's offer runs from 00:00 to 23:59 of its date unless `window` says otherwise.
 // ---------------------------------------------------------------------------
 
+/** The kinds of Advent offers, as the director names them. */
+export type AdventType =
+  | "percent"
+  | "nth_item_percent"
+  | "bundle_percent"
+  | "free_delivery"
+  | "fixed_price"
+  | "gift_note"
+  | "promo_code"
+  | "first_orders"
+  | "time_window"
+  | "new_customer"
+  | "issue_voucher"
+  | "referral_pair"
+  | "mystery_box"
+  | "delivery_date_fixed";
+
+/** The day's price offer. Percents are whole numbers; MDL amounts are whole MDL. */
+export type AdventDiscount =
+  /** −percent on every eligible box. */
+  | { type: "percent"; percent: number }
+  /** The order's n-th eligible box, the cheapest of them, gets −percent (one box per order). */
+  | { type: "nth_item_percent"; n: number; percent: number }
+  /** −percent on every eligible box when the order has at least minBoxes eligible boxes. */
+  | { type: "bundle_percent"; minBoxes: number; percent: number }
+  /** Every eligible box costs `price` (never more than its list price). */
+  | { type: "fixed_price"; price: number }
+  /** −percent on the eligible boxes with a code made in the admin (Advent page), valid only on the
+   *  day. maxUses is the default use limit of each new code (null = no limit). */
+  | { type: "promo_code"; percent: number; maxUses: number | null }
+  /** Two orders of the day that name each other get −percent each, once the team confirms the pair
+   *  in the admin (Advent page). */
+  | { type: "referral_pair"; percent: number }
+  /** −percent, and the whole day's offer, only on a customer's first order (by email and phone). */
+  | { type: "new_customer"; percent: number };
+
+/** Extra information the customer gives for a gift note (stored on the order, shown to the team). */
+export type AdventFieldId = "childName" | "editionNumber" | "engravingNames";
+
 export type AdventDay = {
-  /** YYYY-MM-DD, a December date of ADVENT.year, Chișinău time. */
+  /** YYYY-MM-DD, a December date of ADVENT.year (the calendar door). */
   date: string;
-  /** A fixed-price box (GM-01…GM-08). GM-09 YOUR BOX can never be an advent box. */
-  boxId: BoxId;
-  /** Whole percent, 1–30. */
-  percent: number;
+  /** Shown on the door, the top bar, the box badges and to agents. */
+  title: Text;
+  /** The boxes the day is about ("all" = any box). Never GM-09 by name. */
+  boxIds: readonly BoxId[] | "all";
+  /** The order must also contain this box (20.12: the second box counts only next to a BOX ROMANCE). */
+  requiresBox?: BoxId;
+  /** The order must also contain a box that isn't one of boxIds (25.12). */
+  requiresOtherBox?: true;
+  /** At least this many eligible boxes, for everything the day gives (17.12, 22.12). */
+  minBoxes?: number;
+  discount?: AdventDiscount;
+  /** time_window: Chișinău time "YYYY-MM-DDTHH:MM", `from` included, `until` excluded. */
+  window?: { from: string; until: string };
+  /** first_orders: only the first N orders of the day get the discount (a counter in the database). */
+  firstOrders?: number;
+  /** free_delivery, in Chișinău (ADVENT.freeDeliveryZones). secondAddress: the order may send one of
+   *  its boxes to a second address in Chișinău, also free. */
+  freeDelivery?: { secondAddress?: true };
+  /** gift_note: no price change; the site, the confirmation email and the admin say what's added. */
+  gift?: { text: Text; fields?: AdventFieldId[] };
+  /** issue_voucher: after the order is confirmed, the customer gets a single-use code by email. */
+  voucher?: {
+    percent: number;
+    boxIds: readonly BoxId[];
+    /** Order dates (Chișinău) when the code works, inclusive. */
+    validFrom: string;
+    validUntil: string;
+    /** Only for orders delivered between these dates, inclusive. */
+    deliveryFrom?: string;
+    deliveryUntil?: string;
+  };
+  /** delivery_date_fixed: orders with the day's boxes can be delivered only on this date. */
+  deliveryDate?: string;
+  /** mystery_box: a box sold only on this day (see Box.sellOn). */
+  product?: BoxId;
+  /** No offer on the site: the door shows the title and points to Instagram (24.12). */
+  instagramOnly?: true;
 };
 
-export const ADVENT: { year: number; days: AdventDay[] } = {
+/** "Din ofertă" in the director's calendar. */
+const FEATURED: readonly BoxId[] = ["GM-02", "GM-04", "GM-05", "GM-06", "GM-08", "GM-10"];
+
+export const ADVENT: {
+  year: number;
+  /** Advent free delivery follows the general rule: never free outside Chișinău. */
+  freeDeliveryZones: readonly ("chisinau" | "moldova")[];
+  days: AdventDay[];
+} = {
   year: 2026,
+  freeDeliveryZones: ["chisinau"],
   days: [
-    { date: "2026-12-01", boxId: "GM-08", percent: 20 },
-    { date: "2026-12-02", boxId: "GM-02", percent: 15 },
-    { date: "2026-12-03", boxId: "GM-04", percent: 10 },
-    { date: "2026-12-04", boxId: "GM-05", percent: 10 },
+    { date: "2026-12-01", title: { ro: "BOX SPECIAL −20%", en: "BOX SPECIAL −20%" }, boxIds: ["GM-08"], discount: { type: "percent", percent: 20 } },
+    { date: "2026-12-02", title: { ro: "BOX ROMANCE −15%", en: "BOX ROMANCE −15%" }, boxIds: ["GM-02"], discount: { type: "percent", percent: 15 } },
+    { date: "2026-12-03", title: { ro: "BOX CREATIVE −10%", en: "BOX CREATIVE −10%" }, boxIds: ["GM-04"], discount: { type: "percent", percent: 10 } },
+    { date: "2026-12-04", title: { ro: "BOX BEAUTY −10%", en: "BOX BEAUTY −10%" }, boxIds: ["GM-05"], discount: { type: "percent", percent: 10 } },
+    {
+      date: "2026-12-05",
+      title: { ro: "Livrare gratuită la boxurile din ofertă", en: "Free delivery on the featured boxes" },
+      boxIds: FEATURED,
+      freeDelivery: {},
+    },
+    {
+      date: "2026-12-06",
+      title: { ro: "Scrisoare de la Moș Nicolae + ciocolată caldă, cadou", en: "A letter from St Nicholas + hot chocolate, on us" },
+      boxIds: FEATURED,
+      gift: { text: { ro: "Scrisoare de la Moș Nicolae + ciocolată caldă", en: "A letter from St Nicholas + hot chocolate" }, fields: ["childName"] },
+    },
+    {
+      date: "2026-12-07",
+      title: { ro: "Al doilea box la −40%", en: "Second box −40%" },
+      boxIds: ["GM-02", "GM-04", "GM-08", "GM-10"],
+      discount: { type: "nth_item_percent", n: 2, percent: 40 },
+    },
+    {
+      date: "2026-12-08",
+      title: { ro: "Comandați în pereche: −15% fiecare", en: "Order as a pair: −15% each" },
+      boxIds: FEATURED,
+      discount: { type: "referral_pair", percent: 15 },
+    },
+    {
+      date: "2026-12-09",
+      title: { ro: "−20% cu codul zilei", en: "−20% with today's code" },
+      boxIds: ["GM-02", "GM-08", "GM-10"],
+      discount: { type: "promo_code", percent: 20, maxUses: 10 },
+    },
+    {
+      date: "2026-12-10",
+      title: { ro: "BOX ROMANCE −20%, între 18:00 și 21:00", en: "BOX ROMANCE −20%, from 6 to 9 pm" },
+      boxIds: ["GM-02"],
+      discount: { type: "percent", percent: 20 },
+      window: { from: "2026-12-10T18:00", until: "2026-12-10T21:00" },
+    },
+    {
+      date: "2026-12-11",
+      title: { ro: "Lumânare parfumată cadou la BOX BEAUTY", en: "A scented candle with BOX BEAUTY, on us" },
+      boxIds: ["GM-05"],
+      gift: { text: { ro: "Lumânare parfumată cadou", en: "A scented candle, on us" } },
+    },
+    {
+      date: "2026-12-12",
+      title: { ro: "Cutia mister: 449 MDL, doar azi", en: "The mystery box: 449 MDL, today only" },
+      boxIds: ["GM-11"],
+      product: "GM-11",
+    },
+    {
+      date: "2026-12-13",
+      title: { ro: "Al treilea box la jumătate de preț", en: "Third box at half price" },
+      boxIds: FEATURED,
+      discount: { type: "nth_item_percent", n: 3, percent: 50 },
+    },
+    {
+      date: "2026-12-14",
+      title: { ro: "−25% pentru primele 5 comenzi", en: "−25% for the first 5 orders" },
+      boxIds: ["GM-02", "GM-08"],
+      discount: { type: "percent", percent: 25 },
+      firstOrders: 5,
+    },
+    {
+      date: "2026-12-15",
+      title: { ro: "−15% cu codul tău Advent", en: "−15% with your Advent code" },
+      boxIds: FEATURED,
+      discount: { type: "promo_code", percent: 15, maxUses: null },
+    },
+    {
+      date: "2026-12-16",
+      title: { ro: "BOX 2027: alegi numărul + gravăm numele pe pahare", en: "BOX 2027: pick your number + names engraved on the glasses" },
+      boxIds: ["GM-10"],
+      gift: {
+        text: { ro: "Alegi numărul de pe cutie + gravura numelor pe pahare", en: "You pick the number on the box + names engraved on the glasses" },
+        fields: ["editionNumber", "engravingNames"],
+      },
+    },
+    {
+      date: "2026-12-17",
+      title: { ro: "2 boxuri, 2 adrese, livrare gratuită", en: "2 boxes, 2 addresses, free delivery" },
+      boxIds: FEATURED,
+      minBoxes: 2,
+      freeDelivery: { secondAddress: true },
+    },
+    {
+      date: "2026-12-18",
+      title: { ro: "Ambalăm gratuit și un cadou adus de tine", en: "We also wrap a gift you bring, for free" },
+      boxIds: "all",
+      gift: { text: { ro: "Ambalăm gratuit și un cadou adus de tine", en: "We also wrap, for free, a gift you bring us" } },
+    },
+    { date: "2026-12-19", title: { ro: "BOX SPECIAL −19%", en: "BOX SPECIAL −19%" }, boxIds: ["GM-08"], discount: { type: "percent", percent: 19 } },
+    {
+      date: "2026-12-20",
+      title: { ro: "BOX ROMANCE + al doilea box la −50%", en: "BOX ROMANCE + second box −50%" },
+      boxIds: ["GM-02", "GM-08"],
+      requiresBox: "GM-02",
+      discount: { type: "nth_item_percent", n: 2, percent: 50 },
+    },
+    {
+      date: "2026-12-21",
+      title: { ro: "Lumânare cadou la BOX PENTRU TINE, 36 de ore", en: "A candle with BOX PENTRU TINE, on us, for 36 hours" },
+      boxIds: ["GM-06"],
+      window: { from: "2026-12-21T00:00", until: "2026-12-22T12:00" },
+      gift: { text: { ro: "Lumânare cadou", en: "A candle, on us" } },
+    },
+    {
+      date: "2026-12-22",
+      title: { ro: "−10% de la 2 boxuri + felicitare comună de la familie", en: "−10% from 2 boxes + one card from the whole family" },
+      boxIds: FEATURED,
+      minBoxes: 2,
+      discount: { type: "bundle_percent", minBoxes: 2, percent: 10 },
+      gift: { text: { ro: "Felicitare comună de la familie", en: "One card from the whole family" } },
+    },
+    {
+      date: "2026-12-23",
+      title: { ro: "Comanzi azi, primești −15% pentru ianuarie", en: "Order today, get −15% for January" },
+      boxIds: FEATURED,
+      voucher: { percent: 15, boxIds: FEATURED, validFrom: "2027-01-01", validUntil: "2027-01-31" },
+    },
+    {
+      date: "2026-12-24",
+      title: { ro: "Giveaway pe Instagram", en: "Giveaway on Instagram" },
+      boxIds: [],
+      instagramOnly: true,
+    },
+    {
+      date: "2026-12-25",
+      title: { ro: "BOX 2027 −20% lângă alt box", en: "BOX 2027 −20% next to another box" },
+      boxIds: ["GM-10"],
+      requiresOtherBox: true,
+      discount: { type: "percent", percent: 20 },
+    },
+    {
+      date: "2026-12-26",
+      title: { ro: "Orice box din ofertă la 499 MDL", en: "Any featured box for 499 MDL" },
+      boxIds: ["GM-02", "GM-04", "GM-06", "GM-08", "GM-10"],
+      discount: { type: "fixed_price", price: 499 },
+    },
+    {
+      date: "2026-12-27",
+      title: { ro: "Prima ta comandă: −10% + livrare gratuită", en: "Your first order: −10% + free delivery" },
+      boxIds: ["GM-02", "GM-04", "GM-08", "GM-10"],
+      discount: { type: "new_customer", percent: 10 },
+      freeDelivery: {},
+    },
+    {
+      date: "2026-12-28",
+      title: { ro: "2 × BOX 2027: −15% la fiecare", en: "2 × BOX 2027: −15% each" },
+      boxIds: ["GM-10"],
+      discount: { type: "bundle_percent", minBoxes: 2, percent: 15 },
+    },
+    {
+      date: "2026-12-29",
+      title: { ro: "BOX 2027 −10% + bețișoare scânteietoare în plus", en: "BOX 2027 −10% + extra sparklers" },
+      boxIds: ["GM-10"],
+      discount: { type: "percent", percent: 10 },
+      gift: { text: { ro: "Bețișoare scânteietoare în plus", en: "Extra sparklers" } },
+    },
+    {
+      date: "2026-12-30",
+      title: { ro: "BOX ROMANCE −10%, livrat pe 6 ianuarie", en: "BOX ROMANCE −10%, delivered on 6 January" },
+      boxIds: ["GM-02"],
+      discount: { type: "percent", percent: 10 },
+      deliveryDate: "2027-01-06",
+    },
+    {
+      date: "2026-12-31",
+      title: { ro: "Un cod de −20% pentru Ziua Îndrăgostiților", en: "A −20% code for Valentine's Day" },
+      boxIds: "all",
+      voucher: { percent: 20, boxIds: ["GM-02"], validFrom: "2027-01-01", validUntil: "2027-02-14", deliveryFrom: "2027-02-10", deliveryUntil: "2027-02-14" },
+    },
   ],
 };
 
-/** The advent day listed for this Chișinău date, if any (never GM-09, even if listed by mistake). */
+/** The day's door for this Chișinău date, if any. */
 export function adventDayOn(date: string): AdventDay | undefined {
-  return ADVENT.days.find((d) => d.date === date && d.boxId !== CUSTOM_BOX_ID);
+  return ADVENT.days.find((d) => d.date === date);
+}
+
+/** When the day's offer runs, Chișinău time: its `window`, or the whole day (00:00 to 24:00). */
+export const adventWindow = (d: AdventDay) => d.window ?? { from: `${d.date}T00:00`, until: `${nextDate(d.date)}T00:00` };
+
+/** The days whose offer runs at this moment (21.12's 36 hours overlap the morning of 22.12). */
+export function activeAdventDays(now: Date): AdventDay[] {
+  const t = chisinauDateTime(now);
+  return ADVENT.days.filter((d) => {
+    const w = adventWindow(d);
+    return w.from <= t && t < w.until;
+  });
+}
+
+/** Whether a box is one of the day's boxes. */
+export const adventCovers = (d: AdventDay, boxId: string) => d.boxIds === "all" || (d.boxIds as readonly string[]).includes(boxId);
+
+/** The kinds of offer the day combines, in the director's words (used by the site, agents and tests). */
+export function adventTypes(d: AdventDay): AdventType[] {
+  const t: AdventType[] = [];
+  if (d.discount) t.push(d.discount.type);
+  if (d.firstOrders) t.push("first_orders");
+  if (d.window) t.push("time_window");
+  if (d.freeDelivery) t.push("free_delivery");
+  if (d.gift) t.push("gift_note");
+  if (d.voucher) t.push("issue_voucher");
+  if (d.deliveryDate) t.push("delivery_date_fixed");
+  if (d.product) t.push("mystery_box");
+  return t;
 }
 
 /** Day of the month (1–31) if this Chișinău date is in the advent December, else null. */
@@ -654,6 +1007,10 @@ export function adventDayNumber(date: string | null): number | null {
 
 /** Offer name shown in the cart, emails, admin and exports: "ADVENT 2.12". */
 export const adventOfferName = (date: string) => `ADVENT ${Number(date.slice(8, 10))}.${Number(date.slice(5, 7))}`;
+
+/** The phone key used to recognise a returning customer: its last 8 digits (068 951 000 and
+ *  +373 68 951 000 are the same customer). The database computes the same key (buyer_phone_key). */
+export const phoneKey = (phone: string) => phone.replace(/\D/g, "").slice(-8);
 
 // ---------------------------------------------------------------------------
 // "Box Caritabil" (Christmas 2026), with CEEF. The customer pays the box at its normal price and

@@ -1,6 +1,7 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { CHARITY, RULES, SITE, type Locale } from "./catalog";
+import { CHARITY, RULES, SITE, getBox, ruleDate, type Locale } from "./catalog";
+import { perkText } from "./advent-text";
 import { orderBaseUrl } from "./origin";
 import { STATUS_LABEL, editionNumbersText, type Order } from "./orders";
 
@@ -76,6 +77,16 @@ const T = {
     charityNoDelivery: "Boxul nu ți se livrează ție: îl facem fără nume și îl donăm prin «Cutia Speranței» (CEEF). Livrarea e gratuită.",
     charitySubject: "Box Caritabil ❤",
     edition: (name: string, numbers: string) => `Ediție limitată ${esc(name)}: numărul tău, tipărit pe cutie, este <strong>${esc(numbers)}</strong>.`,
+    advent: "Calendarul de Advent",
+    voucher: (code: string, percent: number, on: string, when: string) =>
+      `🎁 Codul tău cadou din Calendarul de Advent: <strong style="font-size:18px">${esc(code)}</strong> — −${percent}% la ${esc(on)}, ${esc(when)}. Îl scrii la comandă, o singură dată.`,
+    voucherDates: (from: string, until: string) => `pentru comenzi între ${from} și ${until}`,
+    voucherDelivery: (from: string, until: string) => `pentru livrări între ${from} și ${until}`,
+    secondTo: (box: string, name: string, address: string) => `${box} merge la a doua adresă: ${name}, ${address}.`,
+    childName: "Numele copilului",
+    editionWanted: (n: number, got: boolean) => (got ? `Numărul ales, ${n}, e al tău.` : `Numărul ${n} nu mai era liber, așa că ai primit cel mai mic număr liber.`),
+    engravingNames: "Gravură pe pahare",
+    pairWith: "Comandă în pereche cu",
   },
   en: {
     practice:
@@ -107,6 +118,16 @@ const T = {
     charityNoDelivery: "The box isn't delivered to you: we make it without a name and donate it through «Cutia Speranței» (CEEF). Delivery is free.",
     charitySubject: "Charity Box ❤",
     edition: (name: string, numbers: string) => `Limited edition ${esc(name)}: your number, printed on the box, is <strong>${esc(numbers)}</strong>.`,
+    advent: "Advent calendar",
+    voucher: (code: string, percent: number, on: string, when: string) =>
+      `🎁 Your gift code from the Advent calendar: <strong style="font-size:18px">${esc(code)}</strong> — −${percent}% on ${esc(on)}, ${esc(when)}. Enter it at checkout, once.`,
+    voucherDates: (from: string, until: string) => `for orders from ${from} to ${until}`,
+    voucherDelivery: (from: string, until: string) => `for deliveries from ${from} to ${until}`,
+    secondTo: (box: string, name: string, address: string) => `${box} goes to the second address: ${name}, ${address}.`,
+    childName: "Child's name",
+    editionWanted: (n: number, got: boolean) => (got ? `The number you picked, ${n}, is yours.` : `Number ${n} was no longer free, so you got the lowest free number.`),
+    engravingNames: "Engraved on the glasses",
+    pairWith: "Ordering as a pair with",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -150,7 +171,35 @@ ${rows}
 <tr><td><strong>${t.total}</strong></td><td align="right"><strong>${q.total} MDL</strong></td></tr></table>
 ${q.customGiftPending ? `<p style="font-size:14px">${t.giftPending}</p>` : ""}
 ${q.charity ? `<p style="font-size:14px;border:2px solid #e11d2e;border-radius:12px;padding:10px">${t.charityAdds(q.charity.giftMeAdds)}</p>` : ""}
-${(o.editions ?? []).map((e) => `<p style="font-size:14px;border:2px solid #85CED1;border-radius:12px;padding:10px">${t.edition(e.name, editionNumbersText(e))}</p>`).join("")}`;
+${(o.editions ?? []).map((e) => `<p style="font-size:14px;border:2px solid #85CED1;border-radius:12px;padding:10px">${t.edition(e.name, editionNumbersText(e))}</p>`).join("")}
+${adventBlock(o)}`;
+}
+
+/** December Advent: what the order gets besides the price, what the customer filled in, the voucher. */
+function adventBlock(o: Order) {
+  const t = T[o.lang];
+  const a = o.advent;
+  const perks = (o.quote.adventPerks ?? []).filter((p) => p.kind !== "voucher" || !a?.voucher);
+  const lines = [
+    ...perks.map((p) => `<strong>${esc(p.name)}</strong> · ${esc(perkText(p, o.lang))}`),
+    a?.childName ? `${t.childName}: ${esc(a.childName)}` : "",
+    a?.editionNumber ? esc(t.editionWanted(a.editionNumber, a.editionNumberGranted === true)) : "",
+    a?.engravingNames ? `${t.engravingNames}: ${esc(a.engravingNames)}` : "",
+    a?.pairWith ? `${t.pairWith}: ${esc(a.pairWith)}` : "",
+    a?.secondAddress ? esc(t.secondTo(getBox(a.secondAddress.boxId)?.name ?? a.secondAddress.boxId, a.secondAddress.name, a.secondAddress.address)) : "",
+  ].filter(Boolean);
+  const v = a?.voucher;
+  const d = (iso: string) => ruleDate(iso, o.lang);
+  const voucher = v
+    ? `<p style="font-size:14px;border:2px dashed #e11d2e;border-radius:12px;padding:10px">${t.voucher(
+        v.code,
+        v.percent,
+        v.boxIds.map((id) => getBox(id)?.name ?? id).join(", "),
+        v.deliveryFrom && v.deliveryUntil ? t.voucherDelivery(d(v.deliveryFrom), d(v.deliveryUntil)) : t.voucherDates(d(v.validFrom), d(v.validUntil)),
+      )}</p>`
+    : "";
+  if (!lines.length && !voucher) return "";
+  return `${lines.length ? `<p style="font-size:14px;border:2px dashed #e11d2e;border-radius:12px;padding:10px">🎄 <strong>${t.advent}</strong><br>${lines.join("<br>")}</p>` : ""}${voucher}`;
 }
 
 export function customerConfirmation(o: Order) {
@@ -233,6 +282,8 @@ ${field("Livrare", o.charity ? "nu se livrează cumpărătorului (donație, făr
 ${field("Plată", o.payment === "cash" ? "numerar la livrare" : "transfer bancar (trimitem detaliile)")}
 ${field("Cod", o.code ? `${o.code.code} · ${o.code.applied ? "aplicat" : `neaplicat${o.code.rejected ? ` (${o.code.rejected})` : ""}`}` : "")}
 ${(o.editions ?? []).map((e) => field(`Ediție limitată ${e.boxId}`, `${editionNumbersText(e)} · de tipărit pe cutie`)).join("")}
+${o.quote.lines.filter((l) => getBox(l.boxId)?.mystery).map((l) => field(`${l.name} (${l.boxId})`, `de ales: ${getBox(l.boxId)!.mystery!.choices.join("/").replace(/\/GM-/g, "/")}`)).join("")}
+${adventTeamNotes(o).map(([k, v]) => field(k, v)).join("")}
 ${field("Cadou GM-09", o.customGift?.idea)}
 ${field("Note client", o.notes)}
 </table>
@@ -240,6 +291,24 @@ ${o.customGift ? `<p style="font-size:14px">GM-09: trimiteți cotația din panou
 ${btn(adminUrl(o), "Deschide în admin")}`;
   const edition = (o.editions ?? []).map(editionNumbersText).join(", ");
   return { subject: `${o.charity ? "❤ Box Caritabil · " : ""}${edition ? `${edition} · ` : ""}Comandă nouă ${o.id} · ${o.quote.total} MDL · ${o.source}`, html: layout(body) };
+}
+
+/** Advent notes for the team (admin email, admin page, export): what to add or do for this order. */
+export function adventTeamNotes(o: Order): [string, string][] {
+  const a = o.advent;
+  const out: [string, string][] = [];
+  for (const p of o.quote.adventPerks ?? []) {
+    if (p.kind === "gift") out.push([`🎄 ${p.name} · de adăugat`, p.text.ro]);
+    if (p.kind === "free_delivery") out.push([`🎄 ${p.name}`, p.secondAddress ? "livrare gratuită (și la a doua adresă)" : "livrare gratuită"]);
+    if (p.kind === "delivery_date") out.push([`🎄 ${p.name}`, `livrare doar pe ${p.deliveryDate}`]);
+    if (p.kind === "pair") out.push([`🎄 ${p.name} · pereche`, a?.pairOrderId ? `confirmată cu ${a.pairOrderId}` : `de verificat în Admin → Advent (menționează: ${a?.pairWith || "nimeni"})`]);
+  }
+  if (a?.childName) out.push(["Numele copilului", a.childName]);
+  if (a?.editionNumber) out.push(["Număr dorit", `${a.editionNumber}${a.editionNumberGranted ? " (primit)" : a.editionNumberGranted === false ? " (era ocupat: a primit altul)" : ""}`]);
+  if (a?.engravingNames) out.push(["Gravură pe pahare", a.engravingNames]);
+  if (a?.secondAddress) out.push(["A doua adresă", `${a.secondAddress.boxId} → ${a.secondAddress.name} · ${a.secondAddress.address}`]);
+  if (a?.voucher) out.push(["Voucher emis", `${a.voucher.code} · −${a.voucher.percent}% · ${a.voucher.validFrom}…${a.voucher.validUntil}`]);
+  return out;
 }
 
 export async function sendOrderEmails(o: Order) {

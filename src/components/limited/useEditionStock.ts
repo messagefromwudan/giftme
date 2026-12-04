@@ -5,7 +5,7 @@ import { getBox } from "@/lib/catalog";
 import { editionView, type EditionView } from "./state";
 import { useChisinauToday } from "../advent/useChisinauToday";
 
-export type EditionStock = { boxId: string; total: number; remaining: number };
+export type EditionStock = { boxId: string; total: number; remaining: number; free?: number[] };
 
 // One request per page view, shared by every component that shows the stock (card, banner, box
 // page), refreshed when the tab becomes visible again. Display only: the server checks the order.
@@ -61,4 +61,10 @@ export function useEdition(boxId: string): EditionView {
 
   if (!box) return { state: "open", remaining: null, total: null } satisfies EditionView;
   return editionView(box, today, snap.stocks?.find((s) => s.boxId === box.id) ?? null, snap.failed);
+}
+
+/** The numbers of a limited edition still free (Advent 16.12: "pick your number"); null while loading. */
+export function useEditionFreeNumbers(boxId: string | null): number[] | null {
+  const snap = useSyncExternalStore(boxId ? subscribe : noSubscribe, () => current, () => INITIAL);
+  return boxId ? (snap.stocks?.find((s) => s.boxId === boxId)?.free ?? null) : null;
 }

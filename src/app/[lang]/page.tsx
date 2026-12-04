@@ -10,6 +10,7 @@ import { SocialIcon } from "@/components/SocialIcon";
 import { JsonLd, organizationLd } from "@/lib/jsonld";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventSection } from "@/components/advent/AdventSection";
+import { SellWindow } from "@/components/advent/SellWindow";
 import { CharityBanner } from "@/components/charity/CharityBanner";
 import { LimitedBanner } from "@/components/limited/LimitedBanner";
 import { Garland, Snowflake } from "@/components/advent/AdventDecor";
@@ -105,7 +106,10 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         </h2>
         <ul className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {BOXES.map((box) => (
-            <BoxCard key={box.id} box={box} lang={lang} advent={advent.filter((d) => d.boxId === box.id)} />
+            // The Advent "Cutia mister" shows only on its day (SellWindow renders every other box as is).
+            <SellWindow key={box.id} boxId={box.id}>
+              <BoxCard box={box} lang={lang} advent={advent.filter((d) => d.anyBox || d.boxes.some((b) => b.id === box.id))} />
+            </SellWindow>
           ))}
         </ul>
       </section>

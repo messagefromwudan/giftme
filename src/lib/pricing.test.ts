@@ -138,7 +138,7 @@ describe("quote", () => {
   });
 });
 
-describe("ADVENT: one box a day, only that day (Chișinău date)", () => {
+describe("ADVENT 1–4 December: one box a day, only that day (Chișinău date)", () => {
   // Noon in Chișinău (UTC+2 in December).
   const day = (d: number) => new Date(`2026-12-${String(d).padStart(2, "0")}T12:00:00+02:00`);
   const at = (when: Date, items: [string, number][], extra: Partial<Parameters<typeof quote>[0]> = {}) =>
@@ -215,16 +215,28 @@ describe("ADVENT: one box a day, only that day (Chișinău date)", () => {
     expect(at(day(1), [["GM-08", 2]], { zone: "moldova" }).delivery.fee).toBe(60);
   });
 
-  it("adventSchedule() publishes the same prices the cart charges", () => {
+  it("adventSchedule() publishes the same one-box prices the cart charges", () => {
     const s = adventSchedule();
-    expect(s.slice(0, 2)).toEqual([
-      { date: "2026-12-01", boxId: "GM-08", boxName: "BOX SPECIAL", slug: "gm-08", percent: 20, name: "ADVENT 1.12", price: 550, adventPrice: 440 },
-      { date: "2026-12-02", boxId: "GM-02", boxName: "BOX ROMANCE", slug: "gm-02", percent: 15, name: "ADVENT 2.12", price: 580, adventPrice: 493 },
-    ]);
+    expect(s[0]).toMatchObject({
+      date: "2026-12-01",
+      name: "ADVENT 1.12",
+      types: ["percent"],
+      from: "2026-12-01T00:00",
+      until: "2026-12-02T00:00",
+      boxes: [{ id: "GM-08", name: "BOX SPECIAL", slug: "gm-08", price: 550, offerPrice: 440 }],
+      anyBox: false,
+    });
+    expect(s.find((d) => d.date === "2026-12-10")).toMatchObject({ from: "2026-12-10T18:00", until: "2026-12-10T21:00" });
+    expect(s.find((d) => d.date === "2026-12-21")).toMatchObject({ from: "2026-12-21T00:00", until: "2026-12-22T12:00" });
+    let checked = 0;
     for (const d of s) {
-      const r = q([[d.boxId, 1]], { now: new Date(`${d.date}T12:00:00+02:00`) });
-      expect(r.discountedSubtotal, d.date).toBe(d.adventPrice);
-      expect(r.offer?.name, d.date).toBe(d.name);
+      for (const b of d.boxes) {
+        if (b.offerPrice === null) continue;
+        const r = q([[b.id, 1]], { now: new Date(`${d.from}:00+02:00`), advent: { newCustomer: true } });
+        expect(r.discountedSubtotal, `${d.date} ${b.id}`).toBe(b.offerPrice);
+        checked++;
+      }
     }
+    expect(checked).toBeGreaterThanOrEqual(15);
   });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { chisinauDate } from "@/lib/catalog";
+import { chisinauDate, chisinauDateTime } from "@/lib/catalog";
 
 // Today's date in Chișinău (YYYY-MM-DD), read in the browser only. The server snapshot is null,
 // so prerendered pages stay static and hydrate without a mismatch; the advent UI appears after
@@ -23,4 +23,11 @@ const getServerSnapshot = () => null;
 
 export function useChisinauToday(): string | null {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+}
+
+const getNowSnapshot = () => chisinauDateTime(new Date());
+
+/** Chișinău time "YYYY-MM-DDTHH:MM" (null on the server), for offers with a time window. */
+export function useChisinauNow(): string | null {
+  return useSyncExternalStore(subscribe, getNowSnapshot, getServerSnapshot);
 }

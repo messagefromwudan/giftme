@@ -1,7 +1,7 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { BOXES } from "./catalog";
-import type { CodeRecord } from "./codes";
+import { BOXES, phoneKey } from "./catalog";
+import type { AdventCodeRecord, CodeRecord } from "./codes";
 import type { Order } from "./orders";
 import type { Message } from "./messages";
 
@@ -19,6 +19,8 @@ export interface Db {
   /** Newest first. */
   listOrders(limit: number): Promise<Order[]>;
   orderIdsByEmail(email: string): Promise<string[]>;
+  /** Orders whose buyer phone has the same last 8 digits (see phoneKey). */
+  orderIdsByPhone(key: string): Promise<string[]>;
 
   /** Order id stored for this key within the last 24 h, if any. */
   idempotentOrderId(key: string): Promise<string | null>;
@@ -40,11 +42,24 @@ export interface Db {
   /** Limited editions: gives `quantity` numbers of the edition to the order, the lowest free ones,
    *  atomically. Returns them in order, or null when fewer are left (then nothing is taken). The
    *  same order asking again gets the same numbers back. */
-  claimEdition(boxId: string, orderId: string, quantity: number): Promise<number[] | null>;
+  claimEdition(boxId: string, orderId: string, quantity: number, preferred?: number): Promise<number[] | null>;
+  /** The numbers of this edition already taken (for "pick your number"). */
+  editionTakenNumbers(boxId: string): Promise<number[]>;
   /** Gives back the order's numbers of this edition (order cancelled); returns how many. */
   releaseEdition(boxId: string, orderId: string): Promise<number>;
   /** Live stock of a limited edition. */
   editionStock(boxId: string): Promise<{ total: number; remaining: number }>;
+
+  /** Advent promo codes and vouchers (table advent_codes). */
+  getAdventCode(code: string): Promise<AdventCodeRecord | null>;
+  /** false when the code already exists. */
+  insertAdventCode(rec: AdventCodeRecord): Promise<boolean>;
+  /** Promo codes and vouchers, newest first, with how many orders used each. */
+  listAdventCodes(limit: number): Promise<(AdventCodeRecord & { uses: number })[]>;
+  /** Advent limits (first_orders places, code uses): records that the order uses `key`, atomically,
+   *  unless `limit` uses are already taken. The same order asking again gets true. null = no limit. */
+  claimAdventUse(key: string, orderId: string, limit: number | null): Promise<boolean>;
+  adventUseCount(key: string): Promise<number>;
 
   /** Fixed-window counter; returns the hit count in the current window. */
   rateHit(key: string, windowSec: number): Promise<number>;
@@ -185,6 +200,63 @@ const fromMessageRow = (r: MessageRow): Message => ({
   ...(r.delete_after ? { deleteAfter: r.delete_after } : {}),
 });
 
+type AdventCodeRow = {
+  code: string;
+  kind: AdventCodeRecord["kind"];
+  created_at: string;
+  advent_date: string | null;
+  max_uses: number | null;
+  percent: number | null;
+  box_ids: string[] | null;
+  valid_from: string | null;
+  valid_until: string | null;
+  delivery_from: string | null;
+  delivery_until: string | null;
+  source_order_id: string | null;
+  note: string | null;
+};
+
+const adventCodeRow = (r: AdventCodeRecord): AdventCodeRow => ({
+  code: r.code,
+  kind: r.kind,
+  created_at: r.createdAt,
+  advent_date: r.day ?? null,
+  max_uses: r.maxUses ?? null,
+  percent: r.voucher?.percent ?? null,
+  box_ids: r.voucher ? [...r.voucher.boxIds] : null,
+  valid_from: r.voucher?.validFrom ?? null,
+  valid_until: r.voucher?.validUntil ?? null,
+  delivery_from: r.voucher?.deliveryFrom ?? null,
+  delivery_until: r.voucher?.deliveryUntil ?? null,
+  source_order_id: r.sourceOrderId ?? null,
+  note: r.note ?? null,
+});
+
+const fromAdventCodeRow = (r: AdventCodeRow): AdventCodeRecord => ({
+  code: r.code,
+  kind: r.kind,
+  createdAt: r.created_at,
+  ...(r.advent_date ? { day: String(r.advent_date).slice(0, 10) } : {}),
+  maxUses: r.max_uses ?? null,
+  ...(r.kind === "voucher" && r.percent != null && r.valid_from && r.valid_until
+    ? {
+        voucher: {
+          percent: r.percent,
+          boxIds: r.box_ids ?? [],
+          validFrom: String(r.valid_from).slice(0, 10),
+          validUntil: String(r.valid_until).slice(0, 10),
+          ...(r.delivery_from ? { deliveryFrom: String(r.delivery_from).slice(0, 10) } : {}),
+          ...(r.delivery_until ? { deliveryUntil: String(r.delivery_until).slice(0, 10) } : {}),
+        },
+      }
+    : {}),
+  ...(r.source_order_id ? { sourceOrderId: r.source_order_id } : {}),
+  ...(r.note ? { note: r.note } : {}),
+});
+
+/** The advent_uses key of a promo code or voucher. */
+export const adventCodeKey = (code: string) => `CODE:${code}`;
+
 class DbError extends Error {
   constructor(op: string, err: { message: string; code?: string }) {
     super(`${op}: ${err.message}`);
@@ -234,6 +306,12 @@ export class SupabaseDb implements Db {
 
   async orderIdsByEmail(email: string) {
     const data = check("orders by email", await this.sb.from("orders").select("id").eq("buyer_email", email));
+    return (data ?? []).map((r) => r.id as string);
+  }
+
+  async orderIdsByPhone(key: string) {
+    if (!key) return [];
+    const data = check("orders by phone", await this.sb.from("orders").select("id").eq("buyer_phone_key", key));
     return (data ?? []).map((r) => r.id as string);
   }
 
@@ -317,12 +395,54 @@ export class SupabaseDb implements Db {
     return (data?.credits as number | undefined) ?? 0;
   }
 
-  async claimEdition(boxId: string, orderId: string, quantity: number) {
+  async claimEdition(boxId: string, orderId: string, quantity: number, preferred?: number) {
     const data = check(
       "claim edition",
-      await this.sb.rpc("giftme_claim_edition", { p_box_id: boxId, p_order_id: orderId, p_quantity: quantity }),
+      preferred
+        ? await this.sb.rpc("giftme_claim_edition_preferred", { p_box_id: boxId, p_order_id: orderId, p_quantity: quantity, p_preferred: preferred })
+        : await this.sb.rpc("giftme_claim_edition", { p_box_id: boxId, p_order_id: orderId, p_quantity: quantity }),
     ) as number[] | null;
     return data && data.length ? data.map(Number) : null;
+  }
+
+  async editionTakenNumbers(boxId: string) {
+    const data = check("edition numbers", await this.sb.from("edition_numbers").select("number").eq("box_id", boxId));
+    return (data ?? []).map((r) => Number(r.number)).sort((a, b) => a - b);
+  }
+
+  async getAdventCode(code: string) {
+    const data = check("get advent code", await this.sb.from("advent_codes").select("*").eq("code", code).maybeSingle());
+    return data ? fromAdventCodeRow(data as AdventCodeRow) : null;
+  }
+
+  async insertAdventCode(rec: AdventCodeRecord) {
+    const res = await this.sb.from("advent_codes").insert(adventCodeRow(rec));
+    if (!res.error) return true;
+    if (res.error.code === "23505") return false;
+    throw new DbError("insert advent code", res.error);
+  }
+
+  async listAdventCodes(limit: number) {
+    const rows = check(
+      "list advent codes",
+      await this.sb.from("advent_codes").select("*").order("created_at", { ascending: false }).limit(limit),
+    ) as AdventCodeRow[] | null;
+    const codes = (rows ?? []).map(fromAdventCodeRow);
+    const keys = codes.map((c) => adventCodeKey(c.code));
+    const uses = keys.length
+      ? ((check("advent code uses", await this.sb.from("advent_uses").select("key").in("key", keys)) ?? []) as { key: string }[])
+      : [];
+    return codes.map((c) => ({ ...c, uses: uses.filter((u) => u.key === adventCodeKey(c.code)).length }));
+  }
+
+  async claimAdventUse(key: string, orderId: string, limit: number | null) {
+    return check("claim advent use", await this.sb.rpc("giftme_claim_advent_use", { p_key: key, p_order_id: orderId, p_limit: limit })) as boolean;
+  }
+
+  async adventUseCount(key: string) {
+    const res = await this.sb.from("advent_uses").select("key", { head: true, count: "exact" }).eq("key", key);
+    check("advent use count", res);
+    return res.count ?? 0;
   }
 
   async releaseEdition(boxId: string, orderId: string) {
@@ -452,6 +572,10 @@ export class MemoryDb implements Db {
   async orderIdsByEmail(email: string) {
     return [...this.orders.values()].filter((o) => o.buyer.email === email).map((o) => o.id);
   }
+  async orderIdsByPhone(key: string) {
+    if (!key) return [];
+    return [...this.orders.values()].filter((o) => phoneKey(o.buyer.phone) === key).map((o) => o.id);
+  }
   async idempotentOrderId(key: string) {
     const e = this.idem.get(key);
     return e && Date.now() - e.at < DAY_MS ? e.orderId : null;
@@ -507,7 +631,7 @@ export class MemoryDb implements Db {
   private editionTotals = new Map(BOXES.filter((b) => b.limited).map((b) => [b.id as string, b.limited!.total]));
   /** boxId → (number → orderId) */
   private editionTaken = new Map<string, Map<number, string>>();
-  async claimEdition(boxId: string, orderId: string, quantity: number) {
+  async claimEdition(boxId: string, orderId: string, quantity: number, preferred?: number) {
     const total = this.editionTotals.get(boxId);
     if (total === undefined) throw new Error(`unknown limited edition ${boxId}`);
     if (!Number.isInteger(quantity) || quantity < 1) throw new Error("quantity must be at least 1");
@@ -516,10 +640,46 @@ export class MemoryDb implements Db {
     const mine = [...taken].filter(([, o]) => o === orderId).map(([n]) => n).sort((a, b) => a - b);
     if (mine.length) return mine;
     const free: number[] = [];
-    for (let n = 1; n <= total && free.length < quantity; n++) if (!taken.has(n)) free.push(n);
+    // The preferred number first when it exists and is free, then the lowest free ones.
+    if (preferred && Number.isInteger(preferred) && preferred >= 1 && preferred <= total && !taken.has(preferred)) free.push(preferred);
+    for (let n = 1; n <= total && free.length < quantity; n++) if (!taken.has(n) && !free.includes(n)) free.push(n);
     if (free.length < quantity) return null;
     for (const n of free) taken.set(n, orderId);
-    return free;
+    return free.sort((a, b) => a - b);
+  }
+  async editionTakenNumbers(boxId: string) {
+    return [...(this.editionTaken.get(boxId)?.keys() ?? [])].sort((a, b) => a - b);
+  }
+  private adventCodes = new Map<string, AdventCodeRecord>();
+  /** key → order ids, in claim order. */
+  private adventUses = new Map<string, string[]>();
+  async getAdventCode(code: string) {
+    const c = this.adventCodes.get(code);
+    return c ? structuredClone(c) : null;
+  }
+  async insertAdventCode(rec: AdventCodeRecord) {
+    if (this.adventCodes.has(rec.code)) return false;
+    this.adventCodes.set(rec.code, structuredClone(rec));
+    return true;
+  }
+  async listAdventCodes(limit: number) {
+    return [...this.adventCodes.values()]
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+      .map((c) => ({ ...structuredClone(c), uses: this.adventUses.get(adventCodeKey(c.code))?.length ?? 0 }));
+  }
+  // Synchronous inside, so concurrent calls can never both take the last place (like the SQL
+  // function, which locks the key's row).
+  async claimAdventUse(key: string, orderId: string, limit: number | null) {
+    const uses = this.adventUses.get(key) ?? [];
+    this.adventUses.set(key, uses);
+    if (uses.includes(orderId)) return true;
+    if (limit !== null && uses.length >= limit) return false;
+    uses.push(orderId);
+    return true;
+  }
+  async adventUseCount(key: string) {
+    return this.adventUses.get(key)?.length ?? 0;
   }
   async releaseEdition(boxId: string, orderId: string) {
     const taken = this.editionTaken.get(boxId);

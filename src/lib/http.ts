@@ -67,6 +67,8 @@ export function publicOrder(o: Order) {
     charity: o.charity === true,
     /** Limited editions: the numbers printed on the boxes, e.g. ["Nr. 07/50"]. */
     editions: (o.editions ?? []).map((e) => ({ boxId: e.boxId, numbers: e.numbers, total: e.total, labels: e.numbers.map((n) => editionLabel(n, e.total)) })),
+    /** December Advent: the gift code this order earned (single use, for a later period). */
+    adventVoucher: o.advent?.voucher,
     lang: o.lang,
   };
 }

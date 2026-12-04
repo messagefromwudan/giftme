@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BOXES, EVERY_BOX_INCLUDES, getBox } from "@/lib/catalog";
+import { BOXES, EVERY_BOX_INCLUDES, getBox, ruleDate } from "@/lib/catalog";
 import { getDict, hasLocale, href, LOCALES } from "@/i18n";
 import { BoxImage } from "@/components/BoxImage";
 import { PageShell } from "@/components/PageShell";
@@ -11,6 +11,7 @@ import { JsonLd, productLd } from "@/lib/jsonld";
 import { PracticeNotice } from "@/components/shop/PracticeNotice";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventBoxBadge } from "@/components/advent/AdventBadges";
+import { SellWindow } from "@/components/advent/SellWindow";
 import { CharityOption } from "@/components/charity/CharityOption";
 import { EditionOrder, EditionPill } from "@/components/limited/EditionBits";
 import { accentStyle } from "@/components/limited/text";
@@ -41,7 +42,7 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
   if (!box || box.slug !== id) notFound();
   const t = getDict(lang);
   const path = `/cutii/${box.slug}/`;
-  const advent = adventSchedule().filter((d) => d.boxId === box.id);
+  const advent = adventSchedule().filter((d) => d.anyBox || d.boxes.some((b) => b.id === box.id));
 
   return (
     <PageShell lang={lang} altHref={lang === "ro" ? `/en${path}` : path}>
@@ -97,13 +98,19 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
                 <p className="font-display text-4xl font-black">{formatMDL(box.price)}</p>
               )}
             </div>
-            {advent.length > 0 && <AdventBoxBadge lang={lang} offers={advent} />}
+            {advent.length > 0 && <AdventBoxBadge lang={lang} offers={advent} boxId={box.id} />}
 
             <div className="mt-4 space-y-4">
               {/* Box Caritabil: only on the eligible boxes, only until 24 December (renders nothing otherwise). */}
               <CharityOption lang={lang} boxIds={[box.id]} where="box" />
               {/* Limited editions: live stock, and no button once sold out or past the last day. */}
-              <EditionOrder boxId={box.id} lang={lang} />
+              {/* The Advent "Cutia mister" can be added to the cart only on its day. */}
+              <SellWindow
+                boxId={box.id}
+                fallback={box.sellOn && <p className="rounded-2xl bg-cream p-4 font-medium">{t.advent.mysteryOnly(ruleDate(box.sellOn.from, lang))}</p>}
+              >
+                <EditionOrder boxId={box.id} lang={lang} />
+              </SellWindow>
               <PracticeNotice lang={lang} compact />
             </div>
 

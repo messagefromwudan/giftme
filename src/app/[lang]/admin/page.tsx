@@ -79,6 +79,9 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/[lang]/admin
         >
           ❤ Caritabil ({charityAll.length})
         </Link>
+        <Link href="/admin/advent/" className={pill(false)}>
+          🎄 Advent
+        </Link>
         <span className="grow" />
         <form action="/api/admin/export" method="get" className="flex gap-2">
           <button name="format" value="xlsx" className="btn btn-primary !min-h-10 !py-2 text-sm">
@@ -113,6 +116,9 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/[lang]/admin
                     </Link>
                     {o.customGift && <span className="ml-1 rounded bg-red px-1 text-xs text-white">GM-09</span>}
                     {o.charity && <span className="ml-1 rounded bg-red px-1 text-xs text-white">❤ Caritabil</span>}
+                    {(o.quote.offer?.name.startsWith("ADVENT") || o.quote.adventPerks?.length) && (
+                      <span className="ml-1 rounded bg-green-700 px-1 text-xs text-white">🎄 Advent</span>
+                    )}
                     {o.editions?.map((e) => (
                       <span key={e.boxId} className="ml-1 rounded bg-[#85CED1] px-1 text-xs text-ink">
                         {e.boxId} {editionNumbersText(e)}

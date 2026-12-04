@@ -2,6 +2,7 @@
 
 import { RULES, getBox, type Locale } from "@/lib/catalog";
 import type { Quote } from "@/lib/pricing";
+import { perkText } from "@/lib/advent-text";
 import { getDict } from "@/i18n";
 import { BoxImage } from "../BoxImage";
 
@@ -28,7 +29,9 @@ export function QuoteSummary({
       ? t.deliveryCharity
       : quote.delivery.reason === "included_in_custom_box"
         ? t.deliveryIncluded
-        : quote.delivery.fee === 0
+        : quote.delivery.reason === "advent_free_delivery"
+          ? t.deliveryAdvent
+          : quote.delivery.fee === 0
           ? t.deliveryFree
           : `${quote.delivery.fee} MDL`;
 
@@ -81,9 +84,19 @@ export function QuoteSummary({
           {t.bestOffer} <strong>{quote.offer.name}</strong>
         </p>
       )}
+      {quote.adventPerks && quote.adventPerks.length > 0 && (
+        <ul className="mt-3 space-y-1.5 rounded-xl border-2 border-dashed border-red bg-white px-3 py-2 text-sm">
+          {quote.adventPerks.map((p, i) => (
+            <li key={i}>
+              <strong className="text-red-dark">{p.name}</strong> · {perkText(p, lang)}
+            </li>
+          ))}
+        </ul>
+      )}
       {showFreeHint && quote.delivery.fee > 0 && missing > 0 && missing < 400 && (
         <p className="mt-2 text-sm text-muted">{t.freeDeliveryHint(missing)}</p>
       )}
     </div>
   );
 }
+

@@ -14,6 +14,7 @@ const PALETTE: Record<Motif, { bg: string; box: string; lid: string; emblem: str
   special: { bg: "#1d1d1d", box: "#ffffff", lid: "#ffffff", emblem: "#e11d2e" },
   custom: { bg: "#e11d2e", box: "#ffffff", lid: "#ffffff", emblem: "#111111" },
   newyear: { bg: "#e6f5f5", box: "#85ced1", lid: "#85ced1", emblem: "#111111" },
+  mystery: { bg: "#111111", box: "#ffffff", lid: "#e11d2e", emblem: "#e11d2e" },
 };
 
 // 24×24 stroke icons.
@@ -41,7 +42,7 @@ export function BoxArt({
 }) {
   const p = PALETTE[box.motif];
   const icon = ICON[box.motif];
-  const glyph = box.motif === "special" ? "5" : box.motif === "custom" ? "?" : null;
+  const glyph = box.motif === "special" ? "5" : box.motif === "custom" || box.motif === "mystery" ? "?" : null;
   return (
     <svg
       viewBox={crop ? "0 66 400 300" : "0 0 400 400"}
@@ -51,7 +52,7 @@ export function BoxArt({
     >
       <rect width="400" height="400" fill={p.bg} />
       {/* confetti */}
-      <g fill={box.motif === "custom" || box.motif === "special" ? "#ffffff" : "#e11d2e"} opacity="0.55">
+      <g fill={box.motif === "custom" || box.motif === "special" || box.motif === "mystery" ? "#ffffff" : "#e11d2e"} opacity="0.55">
         <circle cx="58" cy="70" r="6" />
         <rect x="330" y="60" width="14" height="6" rx="3" transform="rotate(30 337 63)" />
         <circle cx="350" cy="190" r="4" />
