@@ -15,8 +15,8 @@ export const LIMITED_TEXT = {
       : `${total} numbered boxes (Nr. 01/${total} … ${total}/${total}), your number is printed on the lid.`,
   until: (lang: Locale, box: Box) =>
     lang === "ro"
-      ? `Comenzi până pe ${ruleDate(box.limited!.ordersUntil, lang)}, ora 23:59, sau până la epuizarea stocului.`
-      : `Orders until ${ruleDate(box.limited!.ordersUntil, lang)}, 23:59 (Chișinău time), or while stock lasts.`,
+      ? `Comenzi până pe ${ruleDate(box.limited!.ordersUntil, lang)}, ora 23:59, sau până la epuizarea stocului.${box.limited!.deliverBy ? ` Livrare cel târziu pe ${ruleDate(box.limited!.deliverBy, lang)}.` : ""}`
+      : `Orders until ${ruleDate(box.limited!.ordersUntil, lang)}, 23:59 (Chișinău time), or while stock lasts.${box.limited!.deliverBy ? ` Delivered by ${ruleDate(box.limited!.deliverBy, lang)} at the latest.` : ""}`,
   closed: (lang: Locale, box: Box) =>
     lang === "ro"
       ? `Comenzile pentru această ediție s-au încheiat pe ${ruleDate(box.limited!.ordersUntil, lang)}.`

@@ -83,7 +83,7 @@ export function adventKnowledge(lang: Locale, now = new Date()): string[] {
 function limitedKnowledge(b: Box, lang: Locale, now: Date): string {
   const until = ruleDate(b.limited!.ordersUntil, lang);
   return editionOpenOn(b, chisinauDate(now))
-    ? `  Numbered limited edition of ${b.limited!.total} boxes (each gets its own number on the lid, e.g. Nr. 07/50). Orders until ${until}, 23:59 Chișinău time, or until sold out. You don't know how many are left: the live stock is on its page. Not available as Box Caritabil.`
+    ? `  Numbered limited edition of ${b.limited!.total} boxes (each gets its own number on the lid, e.g. Nr. 07/50). Orders until ${until}, 23:59 Chișinău time, or until sold out.${b.limited!.deliverBy ? ` Delivered by ${ruleDate(b.limited!.deliverBy, lang)} at the latest (an order with this box can't pick a later delivery date).` : ""} You don't know how many are left: the live stock is on its page. Not available as Box Caritabil.`
     : `  Numbered limited edition: orders closed on ${until}; it can no longer be ordered. Suggest another box instead.`;
 }
 

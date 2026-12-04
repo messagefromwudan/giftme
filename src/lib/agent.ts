@@ -43,6 +43,10 @@ function limitedForAgent(box: Box) {
         numbered: true,
         orders_until: box.limited.ordersUntil,
         orders_until_note: `Orders until ${box.limited.ordersUntil} 23:59 (Europe/Chisinau) or until sold out, whichever comes first.`,
+        deliver_by: box.limited.deliverBy ?? null,
+        deliver_by_note: box.limited.deliverBy
+          ? `An order containing this box must have delivery.date on or before ${box.limited.deliverBy}; get_quote's delivery_dates.max already applies it.`
+          : null,
         stock_url: `${SITE.url}/api/stock`,
         charity_box_eligible: false,
       }

@@ -61,6 +61,8 @@ export type LimitedEdition = {
   total: number;
   /** Last day to order, inclusive, Chișinău time (until 23:59), or until the stock runs out. */
   ordersUntil: string;
+  /** Latest delivery date (inclusive): an order with this box must be delivered by then. */
+  deliverBy?: string;
 };
 
 export type BoxPhoto = {
@@ -433,7 +435,8 @@ export const BOXES: Box[] = [
     tags: ["new-year", "2027", "limited-edition", "celebration", "goals", "couple", "friends", "holidays"],
     motif: "newyear",
     accent: "#85CED1",
-    limited: { total: 50, ordersUntil: "2026-12-30" },
+    // Orders close on 29.12 at 23:59 so the box still arrives before New Year's Eve (by 31.12).
+    limited: { total: 50, ordersUntil: "2026-12-29", deliverBy: "2026-12-31" },
     photo: {
       src: "/img/cutii/gm-10.jpg",
       width: 1200,

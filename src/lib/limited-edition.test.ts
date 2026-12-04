@@ -29,8 +29,9 @@ import { publicOrder } from "./http";
 import { catalogDocument } from "./agent";
 import { canOrder, editionView } from "@/components/limited/state";
 
-// BOX 2027 · AQUA EDITION (GM-10): 50 numbered boxes, 650 MDL, orders until 30 December 2026
-// 23:59 Chișinău time or until sold out; the usual best single offer applies; never a Box Caritabil.
+// BOX 2027 · AQUA EDITION (GM-10): 50 numbered boxes, 650 MDL, orders until 29 December 2026
+// 23:59 Chișinău time or until sold out, delivered by 31 December 2026; the usual best single
+// offer applies; never a Box Caritabil.
 
 const GM10 = getBox("GM-10")!;
 const chisinau = (iso: string) => chisinauDate(new Date(iso));
@@ -54,14 +55,14 @@ const numbersOf = (o: Order) => o.editions?.find((e) => e.boxId === "GM-10")?.nu
 const remaining = async () => (await editionStocks()).find((e) => e.boxId === "GM-10")!.remaining;
 
 describe("the GM-10 catalog entry", () => {
-  it("is BOX 2027 · AQUA EDITION, 650 MDL, 50 numbered boxes until 30.12.2026, aqua accent", () => {
+  it("is BOX 2027 · AQUA EDITION, 650 MDL, 50 numbered boxes until 29.12.2026, delivered by 31.12, aqua accent", () => {
     expect(GM10).toMatchObject({
       id: "GM-10",
       slug: "gm-10",
       name: "BOX 2027 · AQUA EDITION",
       price: 650,
       accent: "#85CED1",
-      limited: { total: 50, ordersUntil: "2026-12-30" },
+      limited: { total: 50, ordersUntil: "2026-12-29", deliverBy: "2026-12-31" },
     });
     expect(GM10.tagline.ro).toBe("Primul tău cadou din 2027, în culoarea anului.");
     expect(GM10.tagline.en).toBe("Your first gift of 2027, in the colour of the year.");
@@ -84,7 +85,7 @@ describe("the GM-10 catalog entry", () => {
   it("is published to agents as a numbered limited edition, not eligible for Box Caritabil", () => {
     const b = catalogDocument().boxes.find((x) => x.id === "GM-10")!;
     expect(b.availability).toBe("limited_edition");
-    expect(b.limited_edition).toMatchObject({ total: 50, orders_until: "2026-12-30", charity_box_eligible: false });
+    expect(b.limited_edition).toMatchObject({ total: 50, orders_until: "2026-12-29", deliver_by: "2026-12-31", charity_box_eligible: false });
   });
 });
 
@@ -115,30 +116,31 @@ describe("GM-10 and offers", () => {
   });
 });
 
-describe("the order deadline (30 December 2026, 23:59 Chișinău time)", () => {
+describe("the order deadline (29 December 2026, 23:59 Chișinău time)", () => {
   const q = (iso: string) => quote({ items: [{ boxId: "GM-10", quantity: 1 }], zone: "chisinau", now: new Date(iso) });
 
-  it("prices until 23:59 on the 30th and refuses from midnight", () => {
-    expect(q("2026-12-30T23:59:00+02:00").total).toBe(710);
-    expect(() => q("2026-12-31T00:00:00+02:00")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
-    // 30 Dec 22:30 UTC is already 31 Dec 00:30 in Chișinău.
-    expect(() => q("2026-12-30T22:30:00Z")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
-    expect(editionOpenOn(GM10, chisinau("2026-12-30T21:30:00Z"))).toBe(true);
+  it("prices until 23:59 on the 29th and refuses from midnight", () => {
+    expect(q("2026-12-29T23:59:00+02:00").total).toBe(710);
+    expect(() => q("2026-12-30T00:00:00+02:00")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
+    expect(() => q("2026-12-31T12:00:00+02:00")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
+    // 29 Dec 22:30 UTC is already 30 Dec 00:30 in Chișinău.
+    expect(() => q("2026-12-29T22:30:00Z")).toThrow(expect.objectContaining({ code: "EDITION_CLOSED" }));
+    expect(editionOpenOn(GM10, chisinau("2026-12-29T21:30:00Z"))).toBe(true);
   });
 
   it("other boxes are not affected", () => {
     expect(quote({ items: [{ boxId: "GM-01", quantity: 1 }], zone: "chisinau", now: new Date("2027-01-05T12:00:00+02:00") }).total).toBe(500);
   });
 
-  it("after the 30th the order button disappears and the box leaves the recommendations", () => {
+  it("after the 29th the order button disappears and the box leaves the recommendations", () => {
     const stock = { total: 50, remaining: 12 };
-    expect(canOrder(editionView(GM10, "2026-12-30", stock))).toBe(true);
-    expect(editionView(GM10, "2026-12-31", stock).state).toBe("closed");
-    expect(canOrder(editionView(GM10, "2026-12-31", stock))).toBe(false);
+    expect(canOrder(editionView(GM10, "2026-12-29", stock))).toBe(true);
+    expect(editionView(GM10, "2026-12-30", stock).state).toBe("closed");
+    expect(canOrder(editionView(GM10, "2026-12-30", stock))).toBe(false);
     expect(canOrder(editionView(GM10, "2027-01-15", null))).toBe(false);
-    expect(orderableBoxes(new Date("2026-12-30T23:00:00+02:00")).map((b) => b.id)).toContain("GM-10");
-    expect(orderableBoxes(new Date("2026-12-31T00:00:00+02:00")).map((b) => b.id)).not.toContain("GM-10");
-    expect(orderableBoxes(new Date("2026-12-31T00:00:00+02:00"))).toHaveLength(BOXES.length - 1);
+    expect(orderableBoxes(new Date("2026-12-29T23:00:00+02:00")).map((b) => b.id)).toContain("GM-10");
+    expect(orderableBoxes(new Date("2026-12-30T00:00:00+02:00")).map((b) => b.id)).not.toContain("GM-10");
+    expect(orderableBoxes(new Date("2026-12-30T00:00:00+02:00"))).toHaveLength(BOXES.length - 1);
   });
 
   it("no button before the date and the stock are known (static page before hydration)", () => {
@@ -222,8 +224,28 @@ describe("stock and numbering", () => {
     expect(numbersOf(last)).toEqual([49, 50]);
   });
 
-  it("refuses orders after 30 December even with stock left", async () => {
-    vi.setSystemTime(new Date("2026-12-31T00:00:00+02:00"));
+  it("delivery must be on 31 December 2026 at the latest, also in a mixed cart", async () => {
+    const gm10 = [{ boxId: "GM-10" }];
+    expect(deliveryDateBounds(new Date(), gm10)).toMatchObject({ min: "2026-12-12", max: "2026-12-31" });
+    expect(deliveryDateBounds(new Date(), [{ boxId: "GM-01" }, { boxId: "GM-10" }]).max).toBe("2026-12-31");
+    // Other boxes keep their 180-day window.
+    expect(deliveryDateBounds(new Date(), [{ boxId: "GM-01" }]).max).toBe("2027-06-08");
+    // Last order day: the earliest delivery (2 days) is still 31 December.
+    expect(deliveryDateBounds(new Date("2026-12-29T23:59:00+02:00"), gm10)).toMatchObject({ min: "2026-12-31", max: "2026-12-31" });
+    const ok = await web({ delivery: { zone: "chisinau", address: "str. Exemplu 1", date: "2026-12-31" } });
+    expect(ok.delivery.date).toBe("2026-12-31");
+    await expect(web({ delivery: { zone: "chisinau", address: "str. Exemplu 1", date: "2027-01-01" } })).rejects.toMatchObject({
+      code: "INVALID_DATE",
+    });
+    await expect(
+      web({ items: [{ boxId: "GM-10", quantity: 1 }, { boxId: "GM-02", quantity: 1 }], delivery: { zone: "chisinau", address: "str. Exemplu 1", date: "2027-01-02" } }),
+    ).rejects.toMatchObject({ code: "INVALID_DATE" });
+    // The refused orders took no number.
+    expect(await remaining()).toBe(49);
+  });
+
+  it("refuses orders after 29 December even with stock left", async () => {
+    vi.setSystemTime(new Date("2026-12-30T00:00:00+02:00"));
     await expect(web({ delivery: { zone: "chisinau", address: "str. Exemplu 1", date: deliveryDateBounds().min } })).rejects.toMatchObject({
       code: "EDITION_CLOSED",
     });

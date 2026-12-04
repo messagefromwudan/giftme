@@ -62,7 +62,8 @@ function addDays(date: string, days: number) {
 }
 
 /** Earliest and latest delivery date for these items: the slowest box sets the minimum
- *  (GM-09 needs RULES.custom.minLeadDays, every other box RULES.delivery.minLeadDays). */
+ *  (GM-09 needs RULES.custom.minLeadDays, every other box RULES.delivery.minLeadDays), and a
+ *  limited edition with a deliverBy date sets the latest (BOX 2027: 31 December 2026). */
 export function deliveryDateBounds(now = new Date(), items: { boxId: string }[] = []) {
   const today = chisinauDate(now);
   const minDays = Math.max(
@@ -72,7 +73,12 @@ export function deliveryDateBounds(now = new Date(), items: { boxId: string }[] 
       return box ? boxMinLeadDays(box) : 0;
     }),
   );
-  return { min: addDays(today, minDays), max: addDays(today, RULES.delivery.maxLeadDays), minLeadDays: minDays };
+  const deliverBy = items
+    .map((i) => getBox(i.boxId)?.limited?.deliverBy)
+    .filter((d): d is string => Boolean(d))
+    .sort()[0];
+  const max = addDays(today, RULES.delivery.maxLeadDays);
+  return { min: addDays(today, minDays), max: deliverBy && deliverBy < max ? deliverBy : max, minLeadDays: minDays };
 }
 
 export const orderInputSchema = z
@@ -411,6 +417,10 @@ export async function createOrder(
     throw new OrderError("CHARITY_WEB_ONLY", "Box Caritabil can be chosen only on the website");
   }
 
+  // Limited editions first: past the last day or not enough left → EDITION_CLOSED / SOLD_OUT
+  // (after the last day no delivery date fits either, and "closed" is the clearer answer).
+  await assertEditionsAvailable(input.items, opts.now);
+
   const bounds = deliveryDateBounds(opts.now, input.items);
   if (!input.charity && (input.delivery.date < bounds.min || input.delivery.date > bounds.max)) {
     const why = bounds.minLeadDays > RULES.delivery.minLeadDays
@@ -428,9 +438,6 @@ export async function createOrder(
       if (existing) return { order: existing, replayed: true };
     }
   }
-
-  // Limited editions: past the last day or not enough left → EDITION_CLOSED / SOLD_OUT.
-  await assertEditionsAvailable(input.items, opts.now);
 
   const priced = await priceOrder({
     items: input.items,
