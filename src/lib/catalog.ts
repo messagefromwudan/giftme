@@ -542,6 +542,7 @@ export const ADVENT: { year: number; days: AdventDay[] } = {
     { date: "2026-12-01", boxId: "GM-08", percent: 20 },
     { date: "2026-12-02", boxId: "GM-02", percent: 15 },
     { date: "2026-12-03", boxId: "GM-04", percent: 10 },
+    { date: "2026-12-04", boxId: "GM-05", percent: 10 },
   ],
 };
 
