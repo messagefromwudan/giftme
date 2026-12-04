@@ -11,10 +11,11 @@ import {
   boxMinLeadDays,
   boxPhotoUrl,
   getBox,
+  orderableBoxes,
   type Box,
   type Locale,
 } from "./catalog";
-import { checkoutOpen, createOrder, deliveryDateBounds, findOrderForCustomer, patchOrder, priceOrder, type OrderSource } from "./orders";
+import { assertEditionsAvailable, checkoutOpen, createOrder, deliveryDateBounds, findOrderForCustomer, patchOrder, priceOrder, type OrderSource } from "./orders";
 import { sendOrderEmails, trackUrl } from "./emails";
 import { adventSchedule } from "./pricing";
 import { publicOrder } from "./http";
@@ -33,6 +34,20 @@ const fold = (s: string) =>
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "");
+
+/** Limited editions, for agents: stock is live at /api/stock; the order is checked on the server. */
+function limitedForAgent(box: Box) {
+  return box.limited
+    ? {
+        total: box.limited.total,
+        numbered: true,
+        orders_until: box.limited.ordersUntil,
+        orders_until_note: `Orders until ${box.limited.ordersUntil} 23:59 (Europe/Chisinau) or until sold out, whichever comes first.`,
+        stock_url: `${SITE.url}/api/stock`,
+        charity_box_eligible: false,
+      }
+    : null;
+}
 
 export function boxForAgent(box: Box, lang: Locale = "en") {
   return {
@@ -54,7 +69,8 @@ export function boxForAgent(box: Box, lang: Locale = "en") {
     tags: box.tags,
     delivery_area: box.custom ? "Chișinău only" : "Moldova",
     min_lead_time_days: boxMinLeadDays(box),
-    availability: "in_stock",
+    availability: box.limited ? "limited_edition" : "in_stock",
+    limited_edition: limitedForAgent(box),
   };
 }
 
@@ -70,7 +86,7 @@ export function searchBoxes(input: z.input<typeof searchInput>) {
   const terms = fold(`${query ?? ""} ${occasion ?? ""}`)
     .split(/[^a-z0-9]+/)
     .filter((t) => t.length > 2);
-  const scored = BOXES.map((box) => {
+  const scored = orderableBoxes().map((box) => {
     const hay = fold(
       [
         box.name,
@@ -91,7 +107,7 @@ export function searchBoxes(input: z.input<typeof searchInput>) {
     results: scored.map(({ box }) => boxForAgent(box, lang)),
     note:
       scored.length === 0
-        ? "No box matched; call search_boxes without a query to see all 9 boxes, or suggest YOUR BOX (GM-09)."
+        ? `No box matched; call search_boxes without a query to see all ${BOXES.length} boxes, or suggest YOUR BOX (GM-09).`
         : undefined,
   };
 }
@@ -143,6 +159,7 @@ export const quoteInput = z.object({
 export async function agentQuote(input: z.input<typeof quoteInput>) {
   const i = quoteInput.parse(input);
   const { quote, code } = await priceOrder(i);
+  await assertEditionsAvailable(i.items);
   return {
     currency: "MDL",
     quote,
@@ -158,6 +175,9 @@ export async function agentQuote(input: z.input<typeof quoteInput>) {
           ? `Free delivery in Chișinău (subtotal after discount over ${RULES.delivery.freeOverChisinau} MDL).`
           : `Delivery ${quote.delivery.fee} MDL.`,
       quote.customGiftPending ? "Total excludes the YOUR BOX gift, which a human quotes after the order." : null,
+      ...quote.lines
+        .filter((l) => getBox(l.boxId)?.limited)
+        .map((l) => `${l.name} is a numbered limited edition: each box gets its number (e.g. Nr. 07/50) when the buyer confirms the order, if any are still left.`),
     ].filter(Boolean),
     checkout_open: checkoutOpen(),
     delivery_dates: deliveryDateBounds(new Date(), i.items),
@@ -199,7 +219,7 @@ export async function agentTrack(id: string, proof: { email?: string; token?: st
 export function catalogDocument() {
   return {
     schema_version: "1.0",
-    updated: "2026-12-02",
+    updated: "2026-12-04",
     store: {
       name: SITE.name,
       legal_name: SITE.legalName,
@@ -228,7 +248,8 @@ export function catalogDocument() {
       contents: b.contents,
       occasions: b.occasions,
       tags: b.tags,
-      availability: "in_stock",
+      availability: b.limited ? "limited_edition" : "in_stock",
+      limited_edition: limitedForAgent(b),
       delivery_area: b.custom ? ["chisinau"] : ["chisinau", "moldova"],
       min_lead_time_days: boxMinLeadDays(b),
     })),

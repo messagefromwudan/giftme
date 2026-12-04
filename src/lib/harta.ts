@@ -1,6 +1,6 @@
 import "server-only";
 import { z } from "zod";
-import { BOXES, CUSTOM_BOX_ID, RULES, getBox, type Box, type BoxId, type Locale } from "./catalog";
+import { BOXES, CUSTOM_BOX_ID, RULES, getBox, orderableBoxes, type Box, type BoxId, type Locale } from "./catalog";
 import { dictionaries } from "@/i18n";
 import { redactPersonal } from "./redact";
 import { quote, QuoteError } from "./pricing";
@@ -67,7 +67,7 @@ export type BudgetPlan =
   /** No dedicated box (or it is clearly over): the model picks the best box within the limit. */
   | { kind: "choose"; limit: number };
 
-const regularBoxes = () => BOXES.filter((b) => !b.custom);
+const regularBoxes = () => orderableBoxes().filter((b) => !b.custom);
 
 /** The budget applies to the box price; delivery is added at checkout. */
 export function budgetPlan(a: Answers): BudgetPlan {
@@ -128,7 +128,7 @@ export function buildProposal(
   lang: Locale,
 ): Proposal | { error: string } {
   const items = input.items.filter((i) => getBox(i.boxId)).map((i) => ({ boxId: getBox(i.boxId)!.id, quantity: Math.max(1, Math.min(20, Math.round(i.quantity))) }));
-  if (items.length === 0) return { error: "Unknown box ids. Use ids from search_boxes (GM-01 … GM-09)." };
+  if (items.length === 0) return { error: "Unknown box ids. Use ids from search_boxes (GM-01 … GM-10)." };
   let q;
   try {
     q = quote({ items, zone: "chisinau" });
@@ -179,7 +179,7 @@ export function fallbackProposal(a: Answers, lang: Locale): Proposal {
   }
   const limit = budgetLimit(a.budget);
   const found = searchBoxes({ query: `${a.who} ${a.occasion} ${a.personality}`, max_budget_mdl: limit ?? undefined, lang }).results.filter((b) => !b.custom_gift);
-  const cheapest = BOXES.filter((b) => !b.custom && (limit == null || b.price <= limit)).sort((x, y) => x.price - y.price)[0];
+  const cheapest = orderableBoxes().filter((b) => !b.custom && (limit == null || b.price <= limit)).sort((x, y) => x.price - y.price)[0];
   const box = getBox(found[0]?.id ?? cheapest?.id ?? BOXES[0].id)!;
   return buildProposal(
     {
@@ -264,7 +264,7 @@ const tools: LlmTool[] = [
 ];
 
 function systemPrompt(a: Answers, lang: Locale, plan: BudgetPlan) {
-  const catalog = BOXES.map((b) => `${b.id} ${b.name} — ${b.custom ? "360 MDL + gift quoted by the team" : `${b.price} MDL`}: ${b.contents.map((c) => c.en).join("; ")}`).join("\n");
+  const catalog = orderableBoxes().map((b) => `${b.id} ${b.name} — ${b.custom ? "360 MDL + gift quoted by the team" : `${b.price} MDL`}: ${b.contents.map((c) => c.en).join("; ")}`).join("\n");
   return [
     "You are Gifty, the gift assistant on giftme.site (the online shop of FE GiftMe SRL, a student practice company at CEEF Chișinău), guiding the customer through “Harta emoției” (the emotion map). Tone: warm, human, youthful, brief.",
     `Always answer in ${lang === "ro" ? "Romanian" : "English"}, or in the language the customer writes in.`,

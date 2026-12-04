@@ -1,5 +1,6 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { BOXES } from "./catalog";
 import type { CodeRecord } from "./codes";
 import type { Order } from "./orders";
 import type { Message } from "./messages";
@@ -35,6 +36,15 @@ export interface Db {
   /** Atomic; false when there was no credit to spend. */
   spendCredit(email: string): Promise<boolean>;
   credits(email: string): Promise<number>;
+
+  /** Limited editions: gives `quantity` numbers of the edition to the order, the lowest free ones,
+   *  atomically. Returns them in order, or null when fewer are left (then nothing is taken). The
+   *  same order asking again gets the same numbers back. */
+  claimEdition(boxId: string, orderId: string, quantity: number): Promise<number[] | null>;
+  /** Gives back the order's numbers of this edition (order cancelled); returns how many. */
+  releaseEdition(boxId: string, orderId: string): Promise<number>;
+  /** Live stock of a limited edition. */
+  editionStock(boxId: string): Promise<{ total: number; remaining: number }>;
 
   /** Fixed-window counter; returns the hit count in the current window. */
   rateHit(key: string, windowSec: number): Promise<number>;
@@ -307,6 +317,27 @@ export class SupabaseDb implements Db {
     return (data?.credits as number | undefined) ?? 0;
   }
 
+  async claimEdition(boxId: string, orderId: string, quantity: number) {
+    const data = check(
+      "claim edition",
+      await this.sb.rpc("giftme_claim_edition", { p_box_id: boxId, p_order_id: orderId, p_quantity: quantity }),
+    ) as number[] | null;
+    return data && data.length ? data.map(Number) : null;
+  }
+
+  async releaseEdition(boxId: string, orderId: string) {
+    return check("release edition", await this.sb.rpc("giftme_release_edition", { p_box_id: boxId, p_order_id: orderId })) as number;
+  }
+
+  async editionStock(boxId: string) {
+    const data = check("edition stock", await this.sb.rpc("giftme_edition_stock", { p_box_id: boxId })) as
+      | { total: number; remaining: number }[]
+      | null;
+    const row = data?.[0];
+    if (!row) throw new Error(`edition stock: no limited edition ${boxId}`);
+    return { total: Number(row.total), remaining: Number(row.remaining) };
+  }
+
   async rateHit(key: string, windowSec: number) {
     return check("rate hit", await this.sb.rpc("giftme_rate_hit", { p_key: key, p_window_seconds: windowSec })) as number;
   }
@@ -471,6 +502,35 @@ export class MemoryDb implements Db {
   }
   async credits(email: string) {
     return this.creditMap.get(email) ?? 0;
+  }
+  /** Limited-edition totals start from the catalog, like the database migration seeds them. */
+  private editionTotals = new Map(BOXES.filter((b) => b.limited).map((b) => [b.id as string, b.limited!.total]));
+  /** boxId → (number → orderId) */
+  private editionTaken = new Map<string, Map<number, string>>();
+  async claimEdition(boxId: string, orderId: string, quantity: number) {
+    const total = this.editionTotals.get(boxId);
+    if (total === undefined) throw new Error(`unknown limited edition ${boxId}`);
+    if (!Number.isInteger(quantity) || quantity < 1) throw new Error("quantity must be at least 1");
+    const taken = this.editionTaken.get(boxId) ?? new Map<number, string>();
+    this.editionTaken.set(boxId, taken);
+    const mine = [...taken].filter(([, o]) => o === orderId).map(([n]) => n).sort((a, b) => a - b);
+    if (mine.length) return mine;
+    const free: number[] = [];
+    for (let n = 1; n <= total && free.length < quantity; n++) if (!taken.has(n)) free.push(n);
+    if (free.length < quantity) return null;
+    for (const n of free) taken.set(n, orderId);
+    return free;
+  }
+  async releaseEdition(boxId: string, orderId: string) {
+    const taken = this.editionTaken.get(boxId);
+    let n = 0;
+    for (const [num, o] of taken ?? []) if (o === orderId && taken!.delete(num)) n++;
+    return n;
+  }
+  async editionStock(boxId: string) {
+    const total = this.editionTotals.get(boxId);
+    if (total === undefined) throw new Error(`unknown limited edition ${boxId}`);
+    return { total, remaining: Math.max(0, total - (this.editionTaken.get(boxId)?.size ?? 0)) };
   }
   async rateHit(key: string, windowSec: number) {
     const now = Date.now();

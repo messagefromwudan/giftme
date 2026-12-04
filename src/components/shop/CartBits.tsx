@@ -6,7 +6,8 @@ import type { Locale } from "@/lib/catalog";
 import { useCart } from "@/lib/cart";
 import { getDict, href } from "@/i18n";
 
-export function AddToCart({ boxId, lang }: { boxId: string; lang: Locale }) {
+/** `accent`: the button takes the box's accent colour (--accent, set by a parent) instead of red. */
+export function AddToCart({ boxId, lang, accent = false }: { boxId: string; lang: Locale; accent?: boolean }) {
   const t = getDict(lang).shop;
   const { add } = useCart();
   const [added, setAdded] = useState(false);
@@ -14,7 +15,7 @@ export function AddToCart({ boxId, lang }: { boxId: string; lang: Locale }) {
     <div className="flex flex-wrap items-center gap-3">
       <button
         type="button"
-        className="btn btn-primary"
+        className={accent ? "btn btn-accent" : "btn btn-primary"}
         onClick={() => {
           add(boxId);
           setAdded(true);

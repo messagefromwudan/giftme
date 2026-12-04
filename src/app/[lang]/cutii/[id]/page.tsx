@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BOXES, EVERY_BOX_INCLUDES, getBox } from "@/lib/catalog";
@@ -7,11 +8,12 @@ import { BoxImage } from "@/components/BoxImage";
 import { PageShell } from "@/components/PageShell";
 import { formatMDL } from "@/components/SiteChrome";
 import { JsonLd, productLd } from "@/lib/jsonld";
-import { AddToCart } from "@/components/shop/CartBits";
 import { PracticeNotice } from "@/components/shop/PracticeNotice";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventBoxBadge } from "@/components/advent/AdventBadges";
 import { CharityOption } from "@/components/charity/CharityOption";
+import { EditionOrder, EditionPill } from "@/components/limited/EditionBits";
+import { accentStyle } from "@/components/limited/text";
 
 export function generateStaticParams() {
   return LOCALES.flatMap((lang) => BOXES.map((b) => ({ lang, id: b.slug })));
@@ -52,7 +54,7 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
         </nav>
 
         <div className="mt-6 grid gap-10 md:grid-cols-2">
-          <div>
+          <div className="space-y-4">
             <BoxImage
               box={box}
               lang={lang}
@@ -61,12 +63,27 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
               sizes="(min-width: 1152px) 552px, (min-width: 768px) 46vw, 92vw"
               className="rounded-3xl"
             />
+            {box.gallery?.map((p) => (
+              <Image
+                key={p.src}
+                src={p.src}
+                width={p.width}
+                height={p.height}
+                alt={p.alt[lang]}
+                sizes="(min-width: 1152px) 552px, (min-width: 768px) 46vw, 92vw"
+                className="h-auto w-full rounded-3xl bg-cream"
+              />
+            ))}
           </div>
 
-          <div>
-            <p className="text-sm font-semibold tracking-widest text-muted">{box.id}</p>
+          <div style={accentStyle(box.accent)}>
+            <p className="flex flex-wrap items-center gap-3 text-sm font-semibold tracking-widest text-muted">
+              {box.id}
+              {box.limited && <EditionPill boxId={box.id} lang={lang} />}
+            </p>
             <h1 className="mt-1 text-5xl sm:text-6xl">{box.name}</h1>
             <p className="mt-4 text-lg leading-relaxed">{box.tagline[lang]}</p>
+            {box.description && <p className="mt-3 leading-relaxed text-muted">{box.description[lang]}</p>}
 
             <div className="mt-6 rounded-3xl bg-cream p-5">
               <p className="text-sm text-muted">{t.boxes.priceLabel}</p>
@@ -85,7 +102,8 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
             <div className="mt-4 space-y-4">
               {/* Box Caritabil: only on the eligible boxes, only until 24 December (renders nothing otherwise). */}
               <CharityOption lang={lang} boxIds={[box.id]} where="box" />
-              <AddToCart boxId={box.id} lang={lang} />
+              {/* Limited editions: live stock, and no button once sold out or past the last day. */}
+              <EditionOrder boxId={box.id} lang={lang} />
               <PracticeNotice lang={lang} compact />
             </div>
 

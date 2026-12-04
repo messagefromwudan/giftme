@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { ADMIN_COOKIE, newSessionValue, passwordMatches, requireAdmin } from "@/lib/admin-auth";
-import { getOrder, patchOrder, setGiftQuote, updateStatus, type GiftQuoteStatus } from "@/lib/orders";
+import { OrderError, getOrder, patchOrder, setGiftQuote, updateStatus, type GiftQuoteStatus } from "@/lib/orders";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/status";
 import { giftQuote, send, sendStatusEmail } from "@/lib/emails";
 import { clientIp, LIMITS, rateLimit } from "@/lib/ratelimit";
@@ -46,7 +46,18 @@ export async function changeStatus(form: FormData) {
   if (!ORDER_STATUSES.includes(status) || status === "awaiting_approval") return;
   if (order.status === "awaiting_approval" && status !== "cancelled") return;
   const before = order.status;
-  await updateStatus(order, status, "admin", String(form.get("note") ?? "").slice(0, 200) || undefined);
+  try {
+    await updateStatus(order, status, "admin", String(form.get("note") ?? "").slice(0, 200) || undefined);
+  } catch (e) {
+    // Bringing back a cancelled limited-edition order when no numbers are left: keep it cancelled
+    // and say why in the history.
+    if (!(e instanceof OrderError && e.code === "SOLD_OUT")) throw e;
+    await patchOrder(order, (o) =>
+      o.history.push({ status: o.status, at: new Date().toISOString(), by: "admin", note: `Nu s-a reactivat: ${e.message}` }),
+    );
+    revalidatePath("/admin");
+    return;
+  }
   if (before !== status && form.get("notify") === "on") {
     const r = await sendStatusEmail(order);
     await patchOrder(order, (o) => (o.emails.status = r));

@@ -1,6 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
-import { STATUS_LABEL, type Order } from "./orders";
+import { STATUS_LABEL, editionNumbersText, type Order } from "./orders";
 
 // Accounting export. Customer text is untrusted: cells that a spreadsheet would treat as
 // formulas (= + - @ tab CR) are prefixed with an apostrophe.
@@ -28,6 +28,11 @@ const COLUMNS: { header: string; width: number; get: (o: Order) => string | numb
   { header: "Adresă", width: 30, get: (o) => o.delivery.address },
   { header: "Data livrării", width: 12, get: (o) => o.delivery.date },
   { header: "Cod reducere", width: 16, get: (o) => (o.code?.applied ? o.code.code : "") },
+  {
+    header: "Ediție limitată (nr. pe cutie)",
+    width: 22,
+    get: (o) => (o.editions ?? []).map((e) => `${e.boxId} ${editionNumbersText(e)}`).join("; "),
+  },
   { header: "Cadou GM-09", width: 24, get: (o) => o.customGift?.idea ?? "" },
   { header: "Cotație cadou (MDL)", width: 12, get: (o) => o.customGift?.amount ?? "" },
   { header: "Status cadou", width: 14, get: (o) => o.customGift?.status ?? "" },

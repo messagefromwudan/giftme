@@ -82,7 +82,11 @@ export function CartView({ lang }: { lang: Locale }) {
 
       <aside className="h-fit space-y-4 rounded-3xl bg-cream p-6 lg:sticky lg:top-24">
         <QuoteSummary lang={lang} quote={data?.quote ?? null} loading={loading} />
-        {error && <p className="text-sm text-red-dark">{t.errGeneric}</p>}
+        {error && (
+          <p className="text-sm text-red-dark">
+            {error === "SOLD_OUT" ? t.errSoldOut : error === "EDITION_CLOSED" ? t.errEditionClosed : t.errGeneric}
+          </p>
+        )}
         <Link href={href(lang, "/comanda/")} className="btn btn-primary w-full">
           {t.checkout} →
         </Link>

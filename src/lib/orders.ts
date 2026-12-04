@@ -1,7 +1,19 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { BOXES, CHARITY, CUSTOM_BOX_ID, RULES, boxMinLeadDays, getBox, type Locale } from "./catalog";
+import {
+  BOXES,
+  CHARITY,
+  CUSTOM_BOX_ID,
+  RULES,
+  boxMinLeadDays,
+  editionLabel,
+  editionOpenOn,
+  getBox,
+  type Box,
+  type BoxId,
+  type Locale,
+} from "./catalog";
 import { chisinauDate, quote, type Quote } from "./pricing";
 import {
   checkCode,
@@ -187,8 +199,16 @@ export type Order = {
   charity?: true;
   /** Charity orders: the anonymous postcard text. */
   charityCard?: string;
+  /** Limited editions in the order: the numbers printed on the boxes (Nr. 07/50), given when the
+   *  order is confirmed and given back if it is cancelled. */
+  editions?: OrderEdition[];
   emails: Partial<Record<"admin" | "customer" | "approval" | "status", string>>;
 };
+
+export type OrderEdition = { boxId: BoxId; name: string; numbers: number[]; total: number };
+
+/** "Nr. 07/50, Nr. 08/50" */
+export const editionNumbersText = (e: OrderEdition) => e.numbers.map((n) => editionLabel(n, e.total)).join(", ");
 
 export class OrderError extends Error {
   constructor(
@@ -249,6 +269,84 @@ function safeEqual(a: string, b: string) {
   let r = 0;
   for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return r === 0;
+}
+
+// ---------- Limited editions (stock and numbers in the database) ----------
+
+/** The limited-edition boxes in these items, with the quantity of each. */
+function limitedLines(items: { boxId: string; quantity: number }[]): { box: Box; quantity: number }[] {
+  const out = new Map<string, { box: Box; quantity: number }>();
+  for (const i of items) {
+    const box = getBox(i.boxId);
+    if (!box?.limited) continue;
+    const cur = out.get(box.id);
+    out.set(box.id, { box, quantity: (cur?.quantity ?? 0) + i.quantity });
+  }
+  return [...out.values()];
+}
+
+function editionClosedError(box: Box) {
+  return new OrderError("EDITION_CLOSED", `${box.name} (${box.id}) could be ordered until ${box.limited!.ordersUntil} (Chișinău time)`);
+}
+
+function soldOutError(box: Box, remaining: number) {
+  return new OrderError(
+    "SOLD_OUT",
+    remaining > 0
+      ? `Only ${remaining} of ${box.limited!.total} ${box.name} (${box.id}) left`
+      : `${box.name} (${box.id}) is sold out`,
+    { boxId: box.id, remaining },
+  );
+}
+
+/** Live stock of every limited edition (the site shows "au mai rămas X din 50"). */
+export async function editionStocks(now = new Date()) {
+  const today = chisinauDate(now);
+  return Promise.all(
+    BOXES.filter((b) => b.limited).map(async (b) => {
+      const { total, remaining } = await db().editionStock(b.id);
+      return { boxId: b.id, total, remaining, ordersUntil: b.limited!.ordersUntil, open: editionOpenOn(b, today) && remaining > 0 };
+    }),
+  );
+}
+
+/** Throws EDITION_CLOSED / SOLD_OUT when a limited edition in these items can't be ordered now.
+ *  A check only: the numbers are taken when the order is confirmed (claimEditions). */
+export async function assertEditionsAvailable(items: { boxId: string; quantity: number }[], now = new Date()) {
+  const today = chisinauDate(now);
+  for (const { box, quantity } of limitedLines(items)) {
+    if (!editionOpenOn(box, today)) throw editionClosedError(box);
+    const { remaining } = await db().editionStock(box.id);
+    if (remaining < quantity) throw soldOutError(box, remaining);
+  }
+}
+
+/** Gives the order its edition numbers (all or nothing). Throws EDITION_CLOSED or SOLD_OUT.
+ *  `anyDate`: the admin bringing back a cancelled order may do it after the last day. */
+async function claimEditions(order: Order, now = new Date(), anyDate = false) {
+  const lines = limitedLines(order.quote.lines);
+  if (lines.length === 0 || order.editions?.length) return;
+  const today = chisinauDate(now);
+  if (!anyDate) for (const { box } of lines) if (!editionOpenOn(box, today)) throw editionClosedError(box);
+  const editions: OrderEdition[] = [];
+  for (const { box, quantity } of lines) {
+    const numbers = await db().claimEdition(box.id, order.id, quantity);
+    if (!numbers) {
+      for (const e of editions) await db().releaseEdition(e.boxId, order.id);
+      const { remaining } = await db().editionStock(box.id);
+      throw soldOutError(box, remaining);
+    }
+    const { total } = await db().editionStock(box.id);
+    editions.push({ boxId: box.id, name: box.name, numbers, total });
+  }
+  order.editions = editions;
+}
+
+/** Gives the numbers back (order cancelled), so the next order can take them. */
+async function releaseEditions(order: Order) {
+  if (!order.editions?.length) return;
+  for (const e of order.editions) await db().releaseEdition(e.boxId, order.id);
+  order.editions = undefined;
 }
 
 // ---------- Quotes with codes and credits resolved ----------
@@ -331,6 +429,9 @@ export async function createOrder(
     }
   }
 
+  // Limited editions: past the last day or not enough left → EDITION_CLOSED / SOLD_OUT.
+  await assertEditionsAvailable(input.items, opts.now);
+
   const priced = await priceOrder({
     items: input.items,
     zone: input.delivery.zone,
@@ -378,7 +479,15 @@ export async function createOrder(
     emails: {},
   };
 
-  await db().insertOrder(order);
+  // Website orders are confirmed at once, so they take their edition numbers now, before the row is
+  // written (an order that can't get them is never saved). Agent orders take them on approval.
+  if (!needsApproval) await claimEditions(order, opts.now);
+  try {
+    await db().insertOrder(order);
+  } catch (e) {
+    await releaseEditions(order);
+    throw e;
+  }
 
   // Orders placed by AI agents wait for the human to approve them by email.
   if (!needsApproval) await confirmOrder(order, "web");
@@ -391,6 +500,20 @@ export async function createOrder(
  */
 export async function confirmOrder(order: Order, by: string): Promise<Order> {
   if (order.status !== "awaiting_approval" && order.history.length > 1) return order;
+
+  // An agent order takes its limited-edition numbers when the buyer approves it. If the edition
+  // sold out or closed meanwhile, the order is cancelled (nothing was consumed yet) and the error
+  // goes back to the approval page.
+  if (order.status === "awaiting_approval") {
+    try {
+      await claimEditions(order);
+    } catch (e) {
+      if (e instanceof OrderError && (e.code === "SOLD_OUT" || e.code === "EDITION_CLOSED")) {
+        await updateStatus(order, "cancelled", by, e.code === "SOLD_OUT" ? "Ediție limitată epuizată" : "Ediție limitată închisă");
+      }
+      throw e;
+    }
+  }
 
   if (order.code?.applied || order.quote.offerSource === "credit") {
     const priced = await priceOrder(
@@ -427,6 +550,17 @@ export async function confirmOrder(order: Order, by: string): Promise<Order> {
 
 export async function updateStatus(order: Order, status: OrderStatus, by: string, note?: string) {
   if (order.status === status) return order;
+  // Limited editions: a cancelled order gives its numbers back; bringing it back takes new ones
+  // (SOLD_OUT if none are left). An agent order still awaiting approval holds none yet.
+  if (status === "cancelled" && order.editions?.length) {
+    const freed = order.editions.map(editionNumbersText).join(", ");
+    await releaseEditions(order);
+    note = [note, `Numere eliberate: ${freed}`].filter(Boolean).join(" · ");
+  } else if (order.status === "cancelled" && status !== "awaiting_approval" && limitedLines(order.quote.lines).length) {
+    await claimEditions(order, new Date(), true);
+    const got = order.editions?.map(editionNumbersText).join(", ");
+    if (got) note = [note, `Numere noi: ${got}`].filter(Boolean).join(" · ");
+  }
   order.status = status;
   order.history.push({ status, at: now(), by, note });
   await saveOrder(order);

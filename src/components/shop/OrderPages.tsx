@@ -272,6 +272,10 @@ export function Approve({ lang }: { lang: Locale }) {
       if (json.order) {
         setOrder(json.order);
         setMsg(json.already ? t.alreadyApproved : t.approved);
+      } else if (json.error === "SOLD_OUT" || json.error === "EDITION_CLOSED") {
+        // The limited edition ran out (or closed) before the approval: the order was cancelled.
+        setOrder((o) => (o ? { ...o, status: "cancelled" } : o));
+        setMsg(json.error === "SOLD_OUT" ? t.errSoldOut : t.errEditionClosed);
       } else setMsg(t.errGeneric);
     } finally {
       setBusy(false);

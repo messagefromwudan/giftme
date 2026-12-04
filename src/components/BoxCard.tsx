@@ -5,6 +5,8 @@ import { AdventSticker } from "./advent/AdventBadges";
 import { getDict, href } from "@/i18n";
 import { BoxImage } from "./BoxImage";
 import { formatMDL } from "./SiteChrome";
+import { EditionPill, EditionStockLine } from "./limited/EditionBits";
+import { accentStyle } from "./limited/text";
 
 export function BoxCard({ box, lang, advent = [] }: { box: Box; lang: Locale; advent?: AdventOffer[] }) {
   const t = getDict(lang).boxes;
@@ -17,7 +19,12 @@ export function BoxCard({ box, lang, advent = [] }: { box: Box; lang: Locale; ad
         className="aspect-[4/3] w-full"
       />
       {advent.length > 0 && <AdventSticker lang={lang} offers={advent} />}
-      <div className="flex flex-1 flex-col gap-2 p-5">
+      {box.limited && (
+        <span className="absolute left-4 top-4">
+          <EditionPill boxId={box.id} lang={lang} className="shadow-sm" />
+        </span>
+      )}
+      <div className="flex flex-1 flex-col gap-2 p-5" style={accentStyle(box.accent)}>
         <p className="text-xs font-semibold tracking-widest text-muted">{box.id}</p>
         <h3 className="text-2xl">
           <Link href={href(lang, `/cutii/${box.slug}/`)} className="after:absolute after:inset-0">
@@ -25,6 +32,7 @@ export function BoxCard({ box, lang, advent = [] }: { box: Box; lang: Locale; ad
           </Link>
         </h3>
         <p className="text-[0.95rem] leading-relaxed text-muted">{box.tagline[lang]}</p>
+        {box.limited && <EditionStockLine boxId={box.id} lang={lang} />}
         <div className="mt-auto flex items-end justify-between gap-3 pt-3">
           {box.custom ? (
             <p>

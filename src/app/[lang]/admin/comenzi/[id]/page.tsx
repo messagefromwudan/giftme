@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { CHARITY, RULES, ruleDate } from "@/lib/catalog";
-import { getOrder, type Order } from "@/lib/orders";
+import { CHARITY, RULES, getBox, ruleDate } from "@/lib/catalog";
+import { editionNumbersText, getOrder, type Order } from "@/lib/orders";
 import { recordUrl, trackUrl } from "@/lib/emails";
 import { currentMessage, messageUrl, qrSvg } from "@/lib/messages";
 import { ORDER_STATUSES } from "@/lib/status";
@@ -54,6 +54,19 @@ async function Detail({ params }: { params: PageProps<"/[lang]/admin/comenzi/[id
         <p className="rounded-2xl bg-yellow-100 p-4 text-sm">
           Comandă plasată de un asistent AI. Așteaptă confirmarea cumpărătorului prin linkul din email; nu o
           pregătiți până atunci.
+        </p>
+      )}
+
+      {o.editions?.map((e) => (
+        <p key={e.boxId} className="rounded-2xl p-4 text-lg ring-2 ring-[#85CED1]">
+          Ediție limitată {e.name}: <strong className="font-display text-2xl">{editionNumbersText(e)}</strong>{" "}
+          <span className="text-sm text-muted">· de tipărit pe cutie</span>
+        </p>
+      ))}
+      {o.status === "cancelled" && !o.editions?.length && o.quote.lines.some((l) => getBox(l.boxId)?.limited) && (
+        <p className="rounded-2xl bg-cream p-4 text-sm">
+          Comandă anulată: numerele ediției limitate au fost eliberate. Dacă o reactivați, primește numerele libere de atunci
+          (sau nu se poate, dacă stocul e epuizat).
         </p>
       )}
 

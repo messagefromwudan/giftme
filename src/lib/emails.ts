@@ -2,7 +2,7 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { CHARITY, RULES, SITE, type Locale } from "./catalog";
 import { orderBaseUrl } from "./origin";
-import { STATUS_LABEL, type Order } from "./orders";
+import { STATUS_LABEL, editionNumbersText, type Order } from "./orders";
 
 // Sends through the fe.giftme@gmail.com account (SMTP_USER + a Gmail app password in SMTP_PASS).
 // Without credentials, emails are logged instead of sent and the order is still saved.
@@ -75,6 +75,7 @@ const T = {
     charityCard: "Pe felicitarea anonimă scriem",
     charityNoDelivery: "Boxul nu ți se livrează ție: îl facem fără nume și îl donăm prin «Cutia Speranței» (CEEF). Livrarea e gratuită.",
     charitySubject: "Box Caritabil ❤",
+    edition: (name: string, numbers: string) => `Ediție limitată ${esc(name)}: numărul tău, tipărit pe cutie, este <strong>${esc(numbers)}</strong>.`,
   },
   en: {
     practice:
@@ -105,6 +106,7 @@ const T = {
     charityCard: "On the anonymous postcard we write",
     charityNoDelivery: "The box isn't delivered to you: we make it without a name and donate it through «Cutia Speranței» (CEEF). Delivery is free.",
     charitySubject: "Charity Box ❤",
+    edition: (name: string, numbers: string) => `Limited edition ${esc(name)}: your number, printed on the box, is <strong>${esc(numbers)}</strong>.`,
   },
 } satisfies Record<Locale, unknown>;
 
@@ -147,7 +149,8 @@ ${rows}
 <tr><td>${t.delivery}</td><td align="right">${del}</td></tr>
 <tr><td><strong>${t.total}</strong></td><td align="right"><strong>${q.total} MDL</strong></td></tr></table>
 ${q.customGiftPending ? `<p style="font-size:14px">${t.giftPending}</p>` : ""}
-${q.charity ? `<p style="font-size:14px;border:2px solid #e11d2e;border-radius:12px;padding:10px">${t.charityAdds(q.charity.giftMeAdds)}</p>` : ""}`;
+${q.charity ? `<p style="font-size:14px;border:2px solid #e11d2e;border-radius:12px;padding:10px">${t.charityAdds(q.charity.giftMeAdds)}</p>` : ""}
+${(o.editions ?? []).map((e) => `<p style="font-size:14px;border:2px solid #85CED1;border-radius:12px;padding:10px">${t.edition(e.name, editionNumbersText(e))}</p>`).join("")}`;
 }
 
 export function customerConfirmation(o: Order) {
@@ -229,12 +232,14 @@ ${field("Nume pe cutii", p.perBoxNames)}
 ${field("Livrare", o.charity ? "nu se livrează cumpărătorului (donație, fără nume)" : `${o.delivery.date} · ${o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city} · ${o.delivery.address}`)}
 ${field("Plată", o.payment === "cash" ? "numerar la livrare" : "transfer bancar (trimitem detaliile)")}
 ${field("Cod", o.code ? `${o.code.code} · ${o.code.applied ? "aplicat" : `neaplicat${o.code.rejected ? ` (${o.code.rejected})` : ""}`}` : "")}
+${(o.editions ?? []).map((e) => field(`Ediție limitată ${e.boxId}`, `${editionNumbersText(e)} · de tipărit pe cutie`)).join("")}
 ${field("Cadou GM-09", o.customGift?.idea)}
 ${field("Note client", o.notes)}
 </table>
 ${o.customGift ? `<p style="font-size:14px">GM-09: trimiteți cotația din panoul de administrare. Peste ${RULES.custom.maxGiftValueWithoutApproval} MDL e nevoie de aprobarea coordonatorului.</p>` : ""}
 ${btn(adminUrl(o), "Deschide în admin")}`;
-  return { subject: `${o.charity ? "❤ Box Caritabil · " : ""}Comandă nouă ${o.id} · ${o.quote.total} MDL · ${o.source}`, html: layout(body) };
+  const edition = (o.editions ?? []).map(editionNumbersText).join(", ");
+  return { subject: `${o.charity ? "❤ Box Caritabil · " : ""}${edition ? `${edition} · ` : ""}Comandă nouă ${o.id} · ${o.quote.total} MDL · ${o.source}`, html: layout(body) };
 }
 
 export async function sendOrderEmails(o: Order) {

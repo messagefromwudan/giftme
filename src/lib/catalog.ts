@@ -14,7 +14,8 @@ export type BoxId =
   | "GM-06"
   | "GM-07"
   | "GM-08"
-  | "GM-09";
+  | "GM-09"
+  | "GM-10";
 
 export type Motif =
   | "friends"
@@ -25,7 +26,8 @@ export type Motif =
   | "self"
   | "teacher"
   | "special"
-  | "custom";
+  | "custom"
+  | "newyear";
 
 export type Box = {
   id: BoxId;
@@ -44,6 +46,21 @@ export type Box = {
   motif: Motif;
   /** Box photo under /public. GM-09 has none on purpose (the customer picks the gift): it keeps the illustration. */
   photo?: BoxPhoto;
+  /** More photos, shown under the main one on the box page (e.g. the box open). */
+  gallery?: BoxPhoto[];
+  /** A longer description for the box page, under the tagline. */
+  description?: Text;
+  /** Accent colour of the box page (badge, button); everything else stays GiftMe red/ink. */
+  accent?: string;
+  /** Numbered limited edition: stock and numbers live in the database (see LimitedEdition). */
+  limited?: LimitedEdition;
+};
+
+export type LimitedEdition = {
+  /** How many numbered boxes exist (Nr. 01/50 … 50/50). The database holds the live stock. */
+  total: number;
+  /** Last day to order, inclusive, Chișinău time (until 23:59), or until the stock runs out. */
+  ordersUntil: string;
 };
 
 export type BoxPhoto = {
@@ -54,6 +71,8 @@ export type BoxPhoto = {
   height: number;
   /** Describes what is in the photo. No third-party brand names, even if a label shows one. */
   alt: Text;
+  /** CSS object-position when the photo is cropped into a frame (cards), e.g. "50% 60%". */
+  focus?: string;
 };
 
 export const SITE = {
@@ -379,6 +398,64 @@ export const BOXES: Box[] = [
     tags: ["custom", "surprise", "own-gift", "proposal", "premium"],
     motif: "custom",
   },
+  {
+    id: "GM-10",
+    slug: "gm-10",
+    name: "BOX 2027 · AQUA EDITION",
+    price: 650,
+    tagline: {
+      ro: "Primul tău cadou din 2027, în culoarea anului.",
+      en: "Your first gift of 2027, in the colour of the year.",
+    },
+    description: {
+      ro: "Un box pentru un început nou: tot ce-ți trebuie ca să-ți desenezi anul 2027 și să-l întâmpini cum se cuvine. Cutie aqua (culoarea anului 2027), fundă neagră GiftMe și număr unic pe capac.",
+      en: "A box for a fresh start: everything you need to sketch out your 2027 and welcome it in style. An aqua box (the colour of the year 2027), a black GiftMe ribbon and a unique number on the lid.",
+    },
+    contents: [
+      {
+        ro: "Set Vision Board 2027: cartonașe cu imagini și cuvinte, stickere „2027”, washi tape, marker și ghid cu 30 de întrebări",
+        en: "2027 Vision Board set: picture and word cards, “2027” stickers, washi tape, a marker and a 30-question guide",
+      },
+      { ro: "2 pahare de șampanie gravate „2027”", en: "2 champagne glasses engraved “2027”" },
+      { ro: "Lumânare parfumată „Fresh Start”", en: "“Fresh Start” scented candle" },
+      {
+        ro: "Capsula timpului: plic sigilat cu ceară și cartonașe „Rezoluții 2027”, de deschis pe 31.12.2027",
+        en: "Time capsule: a wax-sealed envelope and “2027 Resolutions” cards, to open on 31.12.2027",
+      },
+      { ro: "Bețișoare scânteietoare pentru miezul nopții", en: "Sparklers for midnight" },
+      { ro: "Felicitare scrisă de mână", en: "Handwritten postcard" },
+    ],
+    occasions: [
+      { ro: "Revelion", en: "New Year's Eve" },
+      { ro: "Un început nou", en: "A fresh start" },
+      { ro: "Cadou de sărbători", en: "Holiday gift" },
+    ],
+    tags: ["new-year", "2027", "limited-edition", "celebration", "goals", "couple", "friends", "holidays"],
+    motif: "newyear",
+    accent: "#85CED1",
+    limited: { total: 50, ordersUntil: "2026-12-30" },
+    photo: {
+      src: "/img/cutii/gm-10.jpg",
+      width: 1200,
+      height: 1607,
+      focus: "50% 60%",
+      alt: {
+        ro: "Cutia aqua BOX 2027 · AQUA EDITION, închisă, cu fundă neagră din satin, o etichetă „2027”, inscripția „Limited Edition · Nr. 07/50” și logoul GiftMe!, lângă două pahare de șampanie și confetti argintii.",
+        en: "The aqua BOX 2027 · AQUA EDITION, closed, with a black satin ribbon, a “2027” tag, the words “Limited Edition · Nr. 07/50” and the GiftMe! logo, next to two champagne glasses and silver confetti.",
+      },
+    },
+    gallery: [
+      {
+        src: "/img/cutii/gm-10-deschis.jpg",
+        width: 1200,
+        height: 1607,
+        alt: {
+          ro: "BOX 2027 deschis: două pahare de șampanie gravate „2027”, lumânarea „Fresh Start”, un caiet aqua „2027”, plicul capsulei timpului sigilat cu ceară neagră, cartonașele „2027 Resolutions”, bețișoare scânteietoare legate cu fundă și o felicitare scrisă de mână.",
+          en: "BOX 2027 open: two champagne glasses engraved “2027”, the “Fresh Start” candle, an aqua “2027” notebook, the time-capsule envelope sealed with black wax, the “2027 Resolutions” cards, sparklers tied with a ribbon and a handwritten postcard.",
+        },
+      },
+    ],
+  },
 ];
 
 export const CUSTOM_BOX_ID: BoxId = "GM-09";
@@ -400,6 +477,21 @@ export function getBox(id: string): Box | undefined {
   const norm = id.trim().toUpperCase();
   return BOXES.find((b) => b.id === norm || b.slug.toUpperCase() === norm);
 }
+
+/** Limited-edition boxes (numbered, stock in the database). */
+export const LIMITED_BOXES = (): Box[] => BOXES.filter((b) => b.limited);
+
+/** True until box.limited.ordersUntil, inclusive (date = YYYY-MM-DD, Chișinău time). Boxes that
+ *  aren't limited editions are always orderable. */
+export const editionOpenOn = (box: Box, date: string) => !box.limited || date <= box.limited.ordersUntil;
+
+/** Boxes that can still be ordered today (limited editions drop out after their last day). Sold-out
+ *  stock is not known here: it is in the database and checked when the order is placed. */
+export const orderableBoxes = (now = new Date()): Box[] => BOXES.filter((b) => editionOpenOn(b, chisinauDate(now)));
+
+/** The number printed on the box: "Nr. 07/50". */
+export const editionLabel = (n: number, total: number) =>
+  `Nr. ${String(n).padStart(String(total).length, "0")}/${total}`;
 
 /** Absolute URL of the box photo for catalog.json, llms-full.txt and JSON-LD; null while there is none. */
 export function boxPhotoUrl(box: Box): string | null {

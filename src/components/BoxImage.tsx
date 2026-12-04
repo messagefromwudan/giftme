@@ -57,7 +57,15 @@ export function BoxImage({
   }
   return (
     <div className={`relative overflow-hidden bg-cream ${className}`}>
-      <Image src={photo.src} alt={alt} fill sizes={sizes} className="object-cover" {...loading} />
+      <Image
+        src={photo.src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        className="object-cover"
+        style={photo.focus ? { objectPosition: photo.focus } : undefined}
+        {...loading}
+      />
     </div>
   );
 }

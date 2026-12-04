@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { checkoutOpen, deliveryDateBounds, priceOrder } from "@/lib/orders";
+import { assertEditionsAvailable, checkoutOpen, deliveryDateBounds, priceOrder } from "@/lib/orders";
 import { clientIp, LIMITS, rateLimit } from "@/lib/ratelimit";
 import { errorResponse, json, readJson, tooMany } from "@/lib/http";
 
@@ -20,6 +20,8 @@ export async function POST(req: Request) {
     const parsed = schema.safeParse(await readJson(req));
     if (!parsed.success) return json({ error: "INVALID_INPUT", details: z.flattenError(parsed.error) }, 400);
     const { quote, code } = await priceOrder(parsed.data);
+    // Limited editions: the cart learns before checkout that the box sold out.
+    await assertEditionsAvailable(parsed.data.items);
     return json({ quote, code, checkoutOpen: checkoutOpen(), deliveryDates: deliveryDateBounds(new Date(), parsed.data.items) });
   } catch (e) {
     return errorResponse(e);

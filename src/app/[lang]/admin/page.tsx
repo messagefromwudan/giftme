@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { CHARITY } from "@/lib/catalog";
-import { charityTotals, listOrders } from "@/lib/orders";
+import { charityTotals, editionNumbersText, listOrders } from "@/lib/orders";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/status";
 import { dbConfigured } from "@/lib/db";
 import { AdminGate, AdminProblem, STORAGE_PROBLEM, StatusBadge, adminLabel, chisinauTime, loadOrProblem } from "./ui";
@@ -113,6 +113,11 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/[lang]/admin
                     </Link>
                     {o.customGift && <span className="ml-1 rounded bg-red px-1 text-xs text-white">GM-09</span>}
                     {o.charity && <span className="ml-1 rounded bg-red px-1 text-xs text-white">❤ Caritabil</span>}
+                    {o.editions?.map((e) => (
+                      <span key={e.boxId} className="ml-1 rounded bg-[#85CED1] px-1 text-xs text-ink">
+                        {e.boxId} {editionNumbersText(e)}
+                      </span>
+                    ))}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{chisinauTime(o.createdAt)}</td>
                   <td className="px-3 py-2">{o.buyer.name}</td>

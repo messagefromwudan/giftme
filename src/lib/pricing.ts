@@ -13,6 +13,7 @@ import {
   adventOfferName,
   charityAllowed,
   chisinauDate,
+  editionOpenOn,
   getBox,
   type BoxId,
   type OfferId,
@@ -80,7 +81,8 @@ export type QuoteErrorCode =
   | "TOO_MANY_BOXES"
   | "ZONE_NOT_SERVED"
   | "CUSTOM_BOX_CHISINAU_ONLY"
-  | "CHARITY_NOT_AVAILABLE";
+  | "CHARITY_NOT_AVAILABLE"
+  | "EDITION_CLOSED";
 
 export class QuoteError extends Error {
   constructor(
@@ -153,6 +155,15 @@ export function quote(input: QuoteInput): Quote {
     };
   });
 
+  // Limited editions can be ordered only until their last day (Chișinău time). The stock itself is
+  // in the database and is checked when the order is placed (see orders.ts).
+  const today = chisinauDate(now);
+  for (const b of BOXES) {
+    if (merged.has(b.id) && b.limited && !editionOpenOn(b, today)) {
+      throw new QuoteError("EDITION_CLOSED", `${b.name} (${b.id}) could be ordered until ${b.limited.ordersUntil} (Chișinău time)`);
+    }
+  }
+
   const boxCount = lines.reduce((n, l) => n + l.quantity, 0);
   if (boxCount > RULES.maxBoxesPerOrder) {
     throw new QuoteError(
@@ -163,7 +174,7 @@ export function quote(input: QuoteInput): Quote {
 
   const hasCustom = merged.has(CUSTOM_BOX_ID);
   const onlyCustom = hasCustom && merged.size === 1;
-  if (input.charity && !charityAllowed([...merged.keys()], chisinauDate(now))) {
+  if (input.charity && !charityAllowed([...merged.keys()], today)) {
     throw new QuoteError(
       "CHARITY_NOT_AVAILABLE",
       `Box Caritabil is available until ${CHARITY.endsOn} (Chișinău time), only for ${CHARITY.boxIds.join(", ")}, and every box in the order must be one of them`,
@@ -195,7 +206,6 @@ export function quote(input: QuoteInput): Quote {
       candidates.push({ id, name: offerById(id).name, discount: discountFor(id, subtotal), source });
     const q = quantityOffer(boxCount);
     if (q) named(q, "quantity");
-    const today = chisinauDate(now);
     const advent = adventDayOn(today);
     const adventLine = advent && lines.find((l) => l.boxId === advent.boxId);
     if (advent && adventLine) {

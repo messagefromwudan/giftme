@@ -2,6 +2,7 @@ import "server-only";
 import { QuoteError } from "./pricing";
 import { OrderError, type Order } from "./orders";
 import { StoreUnavailableError } from "./db";
+import { editionLabel } from "./catalog";
 import { STATUS_LABEL } from "./orders";
 
 export const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
@@ -64,6 +65,8 @@ export function publicOrder(o: Order) {
     customGift: o.customGift && { idea: o.customGift.idea, status: o.customGift.status, amount: o.customGift.amount },
     referralCode: o.referralCode,
     charity: o.charity === true,
+    /** Limited editions: the numbers printed on the boxes, e.g. ["Nr. 07/50"]. */
+    editions: (o.editions ?? []).map((e) => ({ boxId: e.boxId, numbers: e.numbers, total: e.total, labels: e.numbers.map((n) => editionLabel(n, e.total)) })),
     lang: o.lang,
   };
 }

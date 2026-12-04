@@ -1,6 +1,18 @@
 import "server-only";
 import { z } from "zod";
-import { BOXES, EVERY_BOX_INCLUDES, OFFERS, OFFER_NOTES, RULES, SITE, boxMinLeadDays, ruleDate, type Locale } from "./catalog";
+import {
+  BOXES,
+  EVERY_BOX_INCLUDES,
+  OFFERS,
+  OFFER_NOTES,
+  RULES,
+  SITE,
+  boxMinLeadDays,
+  editionOpenOn,
+  ruleDate,
+  type Box,
+  type Locale,
+} from "./catalog";
 import { adventSchedule, chisinauDate, quote } from "./pricing";
 import { PRACTICE_NOTICE } from "./agent";
 import { PRIVACY, TERMS, legalText } from "./legal";
@@ -67,6 +79,14 @@ export function adventKnowledge(lang: Locale, now = new Date()): string[] {
   ];
 }
 
+/** A numbered limited edition: how many, until when, and that the live stock is only on its page. */
+function limitedKnowledge(b: Box, lang: Locale, now: Date): string {
+  const until = ruleDate(b.limited!.ordersUntil, lang);
+  return editionOpenOn(b, chisinauDate(now))
+    ? `  Numbered limited edition of ${b.limited!.total} boxes (each gets its own number on the lid, e.g. Nr. 07/50). Orders until ${until}, 23:59 Chișinău time, or until sold out. You don't know how many are left: the live stock is on its page. Not available as Box Caritabil.`
+    : `  Numbered limited edition: orders closed on ${until}; it can no longer be ordered. Suggest another box instead.`;
+}
+
 export function siteKnowledge(lang: Locale, now = new Date()): string {
   const L = (path: string) => `${SITE.url}${href(lang, path)}`;
   const boxes = BOXES.map((b) =>
@@ -75,6 +95,7 @@ export function siteKnowledge(lang: Locale, now = new Date()): string {
       `  Contents: ${b.contents.map((c) => c[lang]).join("; ")}.`,
       `  Good for: ${b.occasions.map((o) => o[lang]).join("; ")}.`,
       `  Earliest delivery: ${boxMinLeadDays(b)} days from the order date. Page: ${L(`/cutii/${b.slug}/`)}`,
+      ...(b.limited ? [limitedKnowledge(b, lang, now)] : []),
     ].join("\n"),
   ).join("\n");
   const faq = getDict(lang).faq.items.map((f) => `Q: ${f.q}\nA: ${f.a}`).join("\n");
@@ -85,7 +106,7 @@ export function siteKnowledge(lang: Locale, now = new Date()): string {
     "",
     "## Boxes (the complete catalog: there are no other products)",
     boxes,
-    `Every box (GM-01…GM-09) includes: ${EVERY_BOX_INCLUDES.map((c) => c[lang]).join("; ")}.`,
+    `Every box (GM-01…GM-10) includes: ${EVERY_BOX_INCLUDES.map((c) => c[lang]).join("; ")}.`,
     "",
     "## Offers",
     ...OFFERS.map((o) => `- ${o.name}: ${o.summary[lang]}`),
@@ -148,7 +169,7 @@ const tools: LlmTool[] = [
           type: "array",
           items: {
             type: "object",
-            properties: { boxId: { type: "string", description: "GM-01 … GM-09" }, quantity: { type: "integer" } },
+            properties: { boxId: { type: "string", description: "GM-01 … GM-10" }, quantity: { type: "integer" } },
             required: ["boxId", "quantity"],
             additionalProperties: false,
           },

@@ -13,6 +13,7 @@ const PALETTE: Record<Motif, { bg: string; box: string; lid: string; emblem: str
   teacher: { bg: "#e3efd8", box: "#ffffff", lid: "#ffffff", emblem: "#111111" },
   special: { bg: "#1d1d1d", box: "#ffffff", lid: "#ffffff", emblem: "#e11d2e" },
   custom: { bg: "#e11d2e", box: "#ffffff", lid: "#ffffff", emblem: "#111111" },
+  newyear: { bg: "#e6f5f5", box: "#85ced1", lid: "#85ced1", emblem: "#111111" },
 };
 
 // 24×24 stroke icons.

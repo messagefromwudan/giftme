@@ -77,7 +77,7 @@ export function Checkout({ lang }: { lang: Locale }) {
   const boxCount = cart.count;
   // Box Caritabil: the box is donated through CEEF, so no recipient, personalization or address.
   const charity = useCharity(cart.items.map((i) => i.boxId)).active;
-  const { data, loading } = useQuote(cart.items, { zone: f.zone, code: appliedCode, email: f.email, charity });
+  const { data, loading, error: quoteError } = useQuote(cart.items, { zone: f.zone, code: appliedCode, email: f.email, charity });
 
   // Restore a draft (without consents or the honeypot) so a reload doesn't lose typing.
   useEffect(() => {
@@ -195,6 +195,10 @@ export function Checkout({ lang }: { lang: Locale }) {
               ? t.closed
               : json.error === "STORE_UNAVAILABLE"
                 ? t.errStore
+                : json.error === "SOLD_OUT"
+                  ? t.errSoldOut
+                  : json.error === "EDITION_CLOSED"
+                    ? t.errEditionClosed
                 : json.error === "INVALID_INPUT" || json.error === "INVALID_DATE"
                   ? t.fixErrors
                   : t.errGeneric,
@@ -419,6 +423,9 @@ export function Checkout({ lang }: { lang: Locale }) {
 
       <aside className="h-fit rounded-3xl bg-cream p-6 lg:sticky lg:top-24">
         <QuoteSummary lang={lang} quote={data?.quote ?? null} loading={loading} showFreeHint={!charity && f.zone === "chisinau"} thumbs />
+        {(quoteError === "SOLD_OUT" || quoteError === "EDITION_CLOSED") && (
+          <p className="text-sm font-medium text-red-dark">{quoteError === "SOLD_OUT" ? t.errSoldOut : t.errEditionClosed}</p>
+        )}
       </aside>
     </div>
   );

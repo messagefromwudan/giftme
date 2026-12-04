@@ -11,6 +11,7 @@ import { JsonLd, organizationLd } from "@/lib/jsonld";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventSection } from "@/components/advent/AdventSection";
 import { CharityBanner } from "@/components/charity/CharityBanner";
+import { LimitedBanner } from "@/components/limited/LimitedBanner";
 import { Garland, Snowflake } from "@/components/advent/AdventDecor";
 import { Snowfall } from "@/components/winter/Snowfall";
 import { GIFTY, WINTER_THEME } from "@/lib/season";
@@ -66,6 +67,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           </div>
         </div>
       </section>
+
+      {/* New limited edition BOX 2027 · AQUA EDITION: renders itself only until its last order day. */}
+      <LimitedBanner lang={lang} boxId="GM-10" />
 
       {/* Box Caritabil (GiftMe × CEEF): renders itself only until 24 December (Chișinău date). */}
       <CharityBanner lang={lang} />

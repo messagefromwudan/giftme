@@ -119,6 +119,16 @@
     border-color: var(--color-ink);
     color: var(--color-ink);
   }
+
+  /* A box's own accent colour (box.accent, set as --accent on a parent), with ink text. */
+  .btn-accent {
+    background: var(--accent);
+    color: var(--color-ink);
+  }
+
+  .btn-accent:hover {
+    background: color-mix(in srgb, var(--accent), #000 12%);
+  }
 }
 
 @keyframes rise {

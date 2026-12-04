@@ -58,7 +58,7 @@ const handler = createMcpHandler(
       "get_box",
       {
         title: "Get one box",
-        description: "Full details of a box by id (GM-01 … GM-09), including what every box includes.",
+        description: "Full details of a box by id (GM-01 … GM-10), including what every box includes.",
         inputSchema: z.object({ id: z.string().max(10), lang: z.enum(["ro", "en"]).default("en") }),
         annotations: { readOnlyHint: true },
       },
