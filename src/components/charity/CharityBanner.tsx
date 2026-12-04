@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useEffect } from "react";
 import { CHARITY, charityOpenOn, getBox, type Locale } from "@/lib/catalog";
 import { href } from "@/i18n";
 import { useCharityChoice } from "@/lib/cart";
@@ -17,10 +18,51 @@ const PICK = { ro: "Alege boxul pe care vrei să-l donezi", en: "Pick the box yo
 const DONATE = { ro: "Donează acest box", en: "Donate this box" };
 const DONATE_SHORT = { ro: "Donează", en: "Donate" };
 
+/** Shareable links: giftme.site/#caritate (short), #box-caritabil, #box-caritabil-cutii (the boxes). */
+const HASH_TARGETS: Record<string, string> = {
+  "#caritate": "box-caritabil",
+  "#box-caritabil": "box-caritabil",
+  "#box-caritabil-cutii": "box-caritabil-cutii",
+};
+
+/** The banner appears only after hydration, too late for the browser's own jump to the #anchor,
+ *  so scroll to it ourselves once it is on the page (and when the hash changes later). Content
+ *  above it can still grow while images load, so the jump is repeated on window load, unless the
+ *  visitor has started scrolling by then. The sticky header offset comes from scroll-padding-top. */
+function useScrollToHash(visible: boolean) {
+  useEffect(() => {
+    if (!visible) return;
+    let userMoved = false;
+    const go = () => {
+      const el = document.getElementById(HASH_TARGETS[window.location.hash] ?? "");
+      if (!el || userMoved) return;
+      el.scrollIntoView({ block: "start" });
+    };
+    const moved = () => (userMoved = true);
+    const onHash = () => {
+      userMoved = false;
+      go();
+    };
+    const frame = window.requestAnimationFrame(go);
+    window.addEventListener("load", go);
+    window.addEventListener("hashchange", onHash);
+    const inputs = ["wheel", "touchstart", "keydown", "mousedown"] as const;
+    inputs.forEach((e) => window.addEventListener(e, moved, { passive: true }));
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("load", go);
+      window.removeEventListener("hashchange", onHash);
+      inputs.forEach((e) => window.removeEventListener(e, moved));
+    };
+  }, [visible]);
+}
+
 export function CharityBanner({ lang }: { lang: Locale }) {
   const today = useChisinauToday();
   const charity = useCharityChoice();
-  if (!today || !charityOpenOn(today)) return null;
+  const visible = today !== null && charityOpenOn(today);
+  useScrollToHash(visible);
+  if (!visible) return null;
   const t = CHARITY.text;
   const boxes = CHARITY.boxIds.map((id) => getBox(id)!);
 
@@ -66,7 +108,7 @@ export function CharityBanner({ lang }: { lang: Locale }) {
           </figure>
         </div>
 
-        <p id="box-caritabil-cutii" className="hand mt-14 scroll-mt-24 text-center text-[1.9rem] leading-tight text-red sm:text-4xl">
+        <p id="box-caritabil-cutii" className="hand mt-14 text-center text-[1.9rem] leading-tight text-red sm:text-4xl">
           {PICK[lang]} <span aria-hidden="true" className="charity-bounce inline-block">↓</span>
         </p>
         <ul className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
