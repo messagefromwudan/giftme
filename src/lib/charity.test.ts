@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BOXES, CHARITY, charityAllowed, charityOffered, charityOpenOn, chisinauDate } from "./catalog";
 import { quote, QuoteError } from "./pricing";
-import { MemoryDb, setDb } from "./db";
+import { MemoryDb, db, setDb } from "./db";
+import { checkCode, createPassItOnCode, referralCredits } from "./codes";
 import { charityTotals, createOrder, deliveryDateBounds, orderInputSchema } from "./orders";
 import { customerConfirmation, adminNotification } from "./emails";
 import { ordersCsv } from "./export";
@@ -69,17 +70,29 @@ describe("charity quote", () => {
     expect(r.charity).toEqual({ partner: "CEEF", percent: 10, giftMeAdds: 57 });
   });
 
-  it("no Advent discount (GiftMe already adds +10%); quantity offers still apply, never stacked", () => {
+  it("always full price (GiftMe already adds +10%): no Advent, DUO, TRIO, ECHIPĂ, code or credit", () => {
     // 4 December: BOX BEAUTY −10% for everyone else; a donated one is paid at 450 MDL.
     const advent = at("2026-12-04T12:00:00+02:00", [["GM-05", 1]]);
     expect(advent.offer).toBeNull();
     expect(advent.total).toBe(450);
     expect(advent.charity?.giftMeAdds).toBe(45);
-    // 2 boxes: DUO −10%, one offer only.
+    // 2 boxes (DUO for everyone else): 580 + 560 = 1140, no discount.
     const duo = at("2026-12-10T12:00:00+02:00", [["GM-02", 1], ["GM-04", 1]]);
-    expect(duo.offer).toMatchObject({ id: "DUO", discount: 114 });
-    expect(duo.total).toBe(1026);
+    expect(duo.offer).toBeNull();
+    expect(duo.offerSource).toBeNull();
+    expect(duo.total).toBe(1140);
     expect(duo.charity?.giftMeAdds).toBe(114);
+    // 3 boxes (TRIO) and 10 boxes (ECHIPĂ): full price too.
+    expect(at("2026-12-10T12:00:00+02:00", [["GM-05", 3]])).toMatchObject({ offer: null, total: 1350 });
+    expect(at("2026-12-10T12:00:00+02:00", [["GM-05", 10]])).toMatchObject({ offer: null, total: 4500 });
+    // The same carts without Box Caritabil do get the quantity offers.
+    expect(at("2026-12-10T12:00:00+02:00", [["GM-05", 3]], false).offer?.id).toBe("TRIO");
+    expect(at("2026-12-10T12:00:00+02:00", [["GM-05", 10]], false).offer?.id).toBe("ECHIPA");
+    // Codes and credits don't apply either.
+    const items = [{ boxId: "GM-05", quantity: 1 }];
+    const now = new Date("2026-12-10T12:00:00+02:00");
+    expect(quote({ items, zone: "chisinau", charity: true, now, code: { type: "PASS_IT_ON", code: "X" } }).offer).toBeNull();
+    expect(quote({ items, zone: "chisinau", charity: true, now, referralCredit: true }).offer).toBeNull();
   });
 
   it("ordinary quotes have no charity part", () => {
@@ -174,6 +187,20 @@ describe("charity orders", () => {
     await expect(createOrder(charityInput(), { source: "agent_api" })).rejects.toMatchObject({ code: "CHARITY_WEB_ONLY" });
     vi.setSystemTime(new Date("2026-12-25T00:00:00+02:00"));
     await expect(createOrder(charityInput(), { source: "web" })).rejects.toMatchObject({ code: "CHARITY_NOT_AVAILABLE" });
+  });
+
+  it("never use up a code or a REFER A FRIEND credit (the donation pays full price)", async () => {
+    const pass = await createPassItOnCode("TEST-CHARITY-1");
+    const { order } = await createOrder(charityInput({ code: pass.code, items: [{ boxId: "GM-05", quantity: 2 }] }), { source: "web" });
+    expect(order.quote).toMatchObject({ offer: null, total: 900 });
+    expect(order.code).toMatchObject({ applied: false, rejected: "charity" });
+    expect(await checkCode(pass.code, "other@test.giftme.invalid")).toMatchObject({ ok: true });
+
+    const buyer = { name: "Ana Popescu", email: email(), phone: "068 000 000" };
+    await db().addCredit(buyer.email);
+    const { order: withCredit } = await createOrder(charityInput({ buyer }), { source: "web" });
+    expect(withCredit.quote.offer).toBeNull();
+    expect(await referralCredits(buyer.email)).toBe(1);
   });
 
   it("send the Santa confirmation email, and admin counts donated boxes and GiftMe's +10%", async () => {

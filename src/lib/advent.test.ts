@@ -402,11 +402,11 @@ describe("Advent orders", () => {
 
   it("Box Caritabil: no Advent discount, gift or free delivery, only the voucher for later", async () => {
     const charity = { charity: true } as const;
-    // Prices: every kind of Advent discount is left out; the usual quantity offers still apply.
+    // Prices: always full price, no Advent discount of any kind and no DUO/TRIO either.
     expect(q(at(19), [["GM-08", 1]], charity)).toMatchObject({ offer: null, total: 550, delivery: { fee: 0, reason: "charity_donation" } });
-    expect(q(at(7), [["GM-02", 1], ["GM-04", 1]], charity).offer?.id).toBe("DUO"); // nth_item
-    expect(q(at(13), [["GM-05", 3]], charity).offer).toMatchObject({ id: "TRIO", discount: 203 }); // nth_item
-    expect(q(at(22), [["GM-02", 1], ["GM-04", 1]], charity).offer?.id).toBe("DUO"); // bundle
+    expect(q(at(7), [["GM-02", 1], ["GM-04", 1]], charity)).toMatchObject({ offer: null, total: 1140 }); // nth_item
+    expect(q(at(13), [["GM-05", 3]], charity)).toMatchObject({ offer: null, total: 1350 }); // nth_item
+    expect(q(at(22), [["GM-02", 1], ["GM-04", 1]], charity).offer).toBeNull(); // bundle
     expect(q(at(10, "19:00"), [["GM-02", 1]], charity).offer).toBeNull(); // time_window
     expect(q(at(8), [["GM-02", 1]], { ...charity, advent: { pairConfirmed: true } }).offer).toBeNull(); // referral_pair
     expect(q(at(14), [["GM-02", 1]], charity)).not.toHaveProperty("adventClaim"); // first_orders

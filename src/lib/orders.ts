@@ -486,12 +486,13 @@ export async function priceOrder(
   return { quote: q, code, codeRecord, usesCredit: q.offerSource === "credit" };
 }
 
-/** Why a valid Advent code gives nothing to this cart (so the customer isn't told "you already have
- *  a better offer"): none of its boxes, or a delivery date outside the voucher's dates. */
+/** Why a valid code gives nothing to this cart (so the customer isn't told "you already have a better
+ *  offer"): a Box Caritabil donation (always full price), none of its boxes, or a delivery date
+ *  outside the voucher's dates. */
 function adventCodeMismatch(record: CodeRecord, q: Quote, deliveryDate?: string): string | undefined {
   const ids = q.lines.map((l) => l.boxId as string);
+  if (q.charity) return "charity";
   if (record.type === "ADVENT") {
-    if (q.charity) return "charity";
     const day = adventDayOn(record.advent?.day ?? "");
     if (day && day.boxIds !== "all" && !ids.some((id) => (day.boxIds as readonly string[]).includes(id))) return "no_eligible_box";
   }

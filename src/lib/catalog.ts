@@ -1016,8 +1016,8 @@ export const phoneKey = (phone: string) => phone.replace(/\D/g, "").slice(-8);
 // "Box Caritabil" (Christmas 2026), with CEEF. The customer pays the box at its normal price and
 // ticks "Box Caritabil": the box is not delivered to them, GiftMe donates it through CEEF's
 // «Cutia Speranței» campaign and adds giftMePercent of the box price from its own money (the
-// customer pays nothing extra). It is NOT a discount: the usual best single offer still applies
-// to what the customer pays, and delivery is free. The whole order is either a donation or not,
+// customer pays nothing extra). The customer always pays the full price: no offer of any kind
+// (quantity, Advent, codes, credits) applies to a donation, and delivery is free. The whole order is either a donation or not,
 // so every box in a charity order must be in boxIds. After endsOn the option disappears by itself.
 // ---------------------------------------------------------------------------
 
@@ -1043,8 +1043,8 @@ export const CHARITY = {
       en: "Charity Box ❤ – I donate this box through «Cutia Speranței» (CEEF). GiftMe adds +10%.",
     },
     how: {
-      ro: "Plătești boxul ca de obicei și nu ți se livrează ție: GiftMe îl donează prin campania «Cutia Speranței» a CEEF, celor care au nevoie, și adaugă din banii noștri încă 10% din prețul lui. Tu nu plătești nimic în plus. Livrarea e gratuită.",
-      en: "You pay for the box as usual and it isn't delivered to you: GiftMe donates it through CEEF's «Cutia Speranței» campaign to people in need, and adds another 10% of its price from our own money. You pay nothing extra. Delivery is free.",
+      ro: "Plătești boxul la prețul întreg (fără reduceri sau coduri) și nu ți se livrează ție: GiftMe îl donează prin campania «Cutia Speranței» a CEEF, celor care au nevoie, și adaugă din banii noștri încă 10% din prețul lui. Tu nu plătești nimic în plus. Livrarea e gratuită.",
+      en: "You pay the box's full price (no discounts or codes) and it isn't delivered to you: GiftMe donates it through CEEF's «Cutia Speranței» campaign to people in need, and adds another 10% of its price from our own money. You pay nothing extra. Delivery is free.",
     },
     bannerTitle: { ro: "Moș Crăciun există.", en: "Santa Claus is real." },
     bannerAccent: { ro: "Moș Crăciun ești tu!", en: "Santa Claus is you!" },
