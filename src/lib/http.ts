@@ -63,6 +63,7 @@ export function publicOrder(o: Order) {
     code: o.code && { code: o.code.code, applied: o.code.applied },
     customGift: o.customGift && { idea: o.customGift.idea, status: o.customGift.status, amount: o.customGift.amount },
     referralCode: o.referralCode,
+    charity: o.charity === true,
     lang: o.lang,
   };
 }

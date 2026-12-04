@@ -559,3 +559,70 @@ export function adventDayNumber(date: string | null): number | null {
 
 /** Offer name shown in the cart, emails, admin and exports: "ADVENT 2.12". */
 export const adventOfferName = (date: string) => `ADVENT ${Number(date.slice(8, 10))}.${Number(date.slice(5, 7))}`;
+
+// ---------------------------------------------------------------------------
+// "Box Caritabil" (Christmas 2026), with CEEF. The customer pays the box at its normal price and
+// ticks "Box Caritabil": the box is not delivered to them, GiftMe donates it through CEEF's
+// «Cutia Speranței» campaign and adds giftMePercent of the box price from its own money (the
+// customer pays nothing extra). It is NOT a discount: the usual best single offer still applies
+// to what the customer pays, and delivery is free. The whole order is either a donation or not,
+// so every box in a charity order must be in boxIds. After endsOn the option disappears by itself.
+// ---------------------------------------------------------------------------
+
+export const CHARITY = {
+  /** Last day, inclusive, Chișinău time: the option ends on 24 December 2026 at 23:59. */
+  endsOn: "2026-12-24",
+  boxIds: ["GM-02", "GM-04", "GM-05", "GM-06", "GM-08"] as readonly BoxId[],
+  /** GiftMe adds round(box price × quantity × percent / 100), on the boxes' list price. */
+  giftMePercent: 10,
+  partner: {
+    id: "CEEF",
+    /** A proper name: the same in both languages. */
+    name: "Centrul de Excelență în Economie și Finanțe",
+    logo: { src: "/partners/ceef.png", width: 1835, height: 864, alt: { ro: "Logoul CEEF", en: "CEEF logo" } },
+  },
+  campaign: "Cutia Speranței",
+  /** The anonymous postcard when the customer leaves the message empty (in Romanian: it goes to someone here). */
+  defaultCard: "De la cineva care s-a gândit la tine ❤",
+  name: { ro: "Box Caritabil", en: "Charity Box" } satisfies Text,
+  text: {
+    checkbox: {
+      ro: "Box Caritabil ❤ – donez acest box prin «Cutia Speranței» (CEEF). GiftMe adaugă +10%.",
+      en: "Charity Box ❤ – I donate this box through «Cutia Speranței» (CEEF). GiftMe adds +10%.",
+    },
+    how: {
+      ro: "Plătești boxul ca de obicei și nu ți se livrează ție: GiftMe îl donează prin campania «Cutia Speranței» a CEEF, celor care au nevoie, și adaugă din banii noștri încă 10% din prețul lui. Tu nu plătești nimic în plus. Livrarea e gratuită.",
+      en: "You pay for the box as usual and it isn't delivered to you: GiftMe donates it through CEEF's «Cutia Speranței» campaign to people in need, and adds another 10% of its price from our own money. You pay nothing extra. Delivery is free.",
+    },
+    bannerTitle: { ro: "Moș Crăciun există.", en: "Santa Claus is real." },
+    bannerAccent: { ro: "Moș Crăciun ești tu!", en: "Santa Claus is you!" },
+    bannerText: {
+      ro: "Alege un box, bifează «Box Caritabil» și noi îl donăm prin campania «Cutia Speranței» de la CEEF. GiftMe adaugă +10%.",
+      en: "Pick a box, tick «Charity Box» and we donate it through CEEF's «Cutia Speranței» campaign. GiftMe adds +10%.",
+    },
+    bannerCta: { ro: "Vreau să donez un box", en: "I want to donate a box" },
+    until: { ro: "Până pe 24 decembrie, inclusiv.", en: "Until 24 December, inclusive." },
+    /** Confirmation email and thank-you page: "Mulțumim, Moș Crăciun! 🎅 Boxul tău ajunge…". */
+    thanksTitle: { ro: "Mulțumim, Moș Crăciun! 🎅", en: "Thank you, Santa! 🎅" },
+    thanksText: {
+      ro: "Boxul tău ajunge la cineva care are nevoie, prin campania «Cutia Speranței» de la CEEF.",
+      en: "Your box goes to someone in need, through CEEF's «Cutia Speranței» campaign.",
+    },
+  } satisfies Record<string, Text>,
+} as const;
+
+/** True until CHARITY.endsOn, inclusive (date = YYYY-MM-DD, Chișinău time). */
+export const charityOpenOn = (date: string) => date <= CHARITY.endsOn;
+
+export const isCharityBox = (boxId: string) => (CHARITY.boxIds as readonly string[]).includes(boxId.trim().toUpperCase());
+
+/** Whether the "Box Caritabil" checkbox shows for these boxes on this Chișinău date (null = not
+ *  known yet, before hydration): at least one eligible box, and the campaign still running. */
+export function charityOffered(boxIds: string[], date: string | null): boolean {
+  return date !== null && charityOpenOn(date) && boxIds.some(isCharityBox);
+}
+
+/** Whether an order with these boxes can be a charity order on this date: every box eligible. */
+export function charityAllowed(boxIds: string[], date: string | null): boolean {
+  return date !== null && charityOpenOn(date) && boxIds.length > 0 && boxIds.every(isCharityBox);
+}

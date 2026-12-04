@@ -14,7 +14,7 @@ export type QuoteResponse = {
 /** Asks the server to price the cart. Debounced; the last request wins. */
 export function useQuote(
   items: CartItem[],
-  opts: { zone?: "chisinau" | "moldova"; code?: string; email?: string } = {},
+  opts: { zone?: "chisinau" | "moldova"; code?: string; email?: string; charity?: boolean } = {},
 ) {
   const [data, setData] = useState<QuoteResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -25,6 +25,7 @@ export function useQuote(
     zone: opts.zone ?? "chisinau",
     code: opts.code || undefined,
     email: opts.email && /.+@.+\..+/.test(opts.email) ? opts.email : undefined,
+    charity: opts.charity || undefined,
   });
 
   useEffect(() => {

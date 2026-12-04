@@ -74,3 +74,32 @@ export function useCart() {
     },
   };
 }
+
+// ---------- "Box Caritabil" choice ----------
+// One flag for the whole cart, set by the checkbox on an eligible box page, in the cart or at
+// checkout. It counts only while the campaign runs and every box in the cart is eligible (see
+// charityAllowed in catalog.ts); the server checks the same rule again.
+
+const CHARITY_KEY = "giftme-charity-v1";
+
+function readCharity(): boolean {
+  try {
+    return localStorage.getItem(CHARITY_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function useCharityChoice() {
+  const on = useSyncExternalStore(subscribe, readCharity, () => false);
+  return {
+    on,
+    set(v: boolean) {
+      try {
+        if (v) localStorage.setItem(CHARITY_KEY, "1");
+        else localStorage.removeItem(CHARITY_KEY);
+      } catch {}
+      window.dispatchEvent(new Event(EVENT));
+    },
+  };
+}

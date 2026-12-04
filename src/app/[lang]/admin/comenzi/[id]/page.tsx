@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { RULES, ruleDate } from "@/lib/catalog";
+import { CHARITY, RULES, ruleDate } from "@/lib/catalog";
 import { getOrder, type Order } from "@/lib/orders";
 import { recordUrl, trackUrl } from "@/lib/emails";
 import { currentMessage, messageUrl, qrSvg } from "@/lib/messages";
@@ -72,6 +72,12 @@ async function Detail({ params }: { params: PageProps<"/[lang]/admin/comenzi/[id
               ["Ofertă", o.quote.offer ? `${o.quote.offer.name} −${o.quote.offer.discount} MDL (${o.quote.offerSource})` : "—"],
               ["Livrare", `${o.quote.delivery.fee} MDL (${o.quote.delivery.reason})`],
               ["Total", `${o.quote.total} MDL`],
+              ...(o.charity
+                ? ([
+                    ["Box Caritabil", `DA · se donează prin «${CHARITY.campaign}» (CEEF)`],
+                    [`+${CHARITY.giftMePercent}% GiftMe`, `${o.quote.charity?.giftMeAdds ?? 0} MDL (din banii GiftMe, în afara totalului)`],
+                  ] as [string, string][])
+                : []),
               ["Plată", o.payment === "cash" ? "numerar la livrare" : "transfer bancar: trimiteți detaliile prin email"],
               ["Cod", o.code ? `${o.code.code} · ${o.code.applied ? "aplicat" : `neaplicat ${o.code.rejected ?? ""}`}` : "—"],
               ["Cod REFER emis", o.referralCode ?? "—"],
@@ -85,10 +91,18 @@ async function Detail({ params }: { params: PageProps<"/[lang]/admin/comenzi/[id
               ["Client", o.buyer.name],
               ["Email", o.buyer.email],
               ["Telefon", o.buyer.phone],
-              ["Destinatar", o.recipient.name],
-              ["Data livrării", o.delivery.date],
-              ["Localitate", o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city],
-              ["Adresă", o.delivery.address],
+              ...(o.charity
+                ? ([
+                    ["Destinatar", `donație prin «${CHARITY.campaign}» (CEEF), fără nume`],
+                    ["Livrare", "nu se livrează cumpărătorului"],
+                    ["Felicitare anonimă", o.charityCard ?? CHARITY.defaultCard],
+                  ] as [string, string][])
+                : ([
+                    ["Destinatar", o.recipient.name],
+                    ["Data livrării", o.delivery.date],
+                    ["Localitate", o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city],
+                    ["Adresă", o.delivery.address],
+                  ] as [string, string][])),
             ]}
           />
           <p className="mt-3 break-all text-xs text-muted">

@@ -11,6 +11,7 @@ import { AddToCart } from "@/components/shop/CartBits";
 import { PracticeNotice } from "@/components/shop/PracticeNotice";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventBoxBadge } from "@/components/advent/AdventBadges";
+import { CharityOption } from "@/components/charity/CharityOption";
 
 export function generateStaticParams() {
   return LOCALES.flatMap((lang) => BOXES.map((b) => ({ lang, id: b.slug })));
@@ -82,6 +83,8 @@ export default async function BoxPage({ params }: PageProps<"/[lang]/cutii/[id]"
             {advent.length > 0 && <AdventBoxBadge lang={lang} offers={advent} />}
 
             <div className="mt-4 space-y-4">
+              {/* Box Caritabil: only on the eligible boxes, only until 24 December (renders nothing otherwise). */}
+              <CharityOption lang={lang} boxIds={[box.id]} where="box" />
               <AddToCart boxId={box.id} lang={lang} />
               <PracticeNotice lang={lang} compact />
             </div>

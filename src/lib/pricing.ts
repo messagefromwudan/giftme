@@ -5,11 +5,13 @@
 import {
   ADVENT,
   BOXES,
+  CHARITY,
   CUSTOM_BOX_ID,
   OFFERS,
   RULES,
   adventDayOn,
   adventOfferName,
+  charityAllowed,
   chisinauDate,
   getBox,
   type BoxId,
@@ -27,6 +29,9 @@ export type QuoteInput = {
   code?: { type: "PASS_IT_ON" | "REFERRAL"; code: string };
   /** The buyer has an unused REFER A FRIEND credit (−50 MDL) earned by referring someone. */
   referralCredit?: boolean;
+  /** "Box Caritabil": GiftMe donates the boxes through CEEF (see CHARITY in catalog.ts). Only while
+   *  the campaign runs and only when every box is eligible; otherwise CHARITY_NOT_AVAILABLE. */
+  charity?: boolean;
   /** Defaults to now; injectable for tests. */
   now?: Date;
 };
@@ -54,6 +59,9 @@ export type Quote = {
   total: number;
   /** True when the order contains GM-09: total excludes the gift, which a human quotes later. */
   customGiftPending: boolean;
+  /** "Box Caritabil" orders only: what GiftMe adds to the donation from its own money. Not part of
+   *  `total` (the customer pays nothing extra). Absent on every other order. */
+  charity?: { partner: "CEEF"; percent: number; giftMeAdds: number };
 };
 
 /** "quantity" and "advent" cost nothing; "code" and "credit" are used up when the order is placed. */
@@ -62,6 +70,7 @@ export type OfferSource = "quantity" | "advent" | "code" | "credit";
 export type DeliveryReason =
   | "free_over_threshold_chisinau"
   | "included_in_custom_box"
+  | "charity_donation"
   | "standard_fee";
 
 export type QuoteErrorCode =
@@ -70,7 +79,8 @@ export type QuoteErrorCode =
   | "INVALID_QUANTITY"
   | "TOO_MANY_BOXES"
   | "ZONE_NOT_SERVED"
-  | "CUSTOM_BOX_CHISINAU_ONLY";
+  | "CUSTOM_BOX_CHISINAU_ONLY"
+  | "CHARITY_NOT_AVAILABLE";
 
 export class QuoteError extends Error {
   constructor(
@@ -153,7 +163,14 @@ export function quote(input: QuoteInput): Quote {
 
   const hasCustom = merged.has(CUSTOM_BOX_ID);
   const onlyCustom = hasCustom && merged.size === 1;
-  if (input.zone === "moldova") {
+  if (input.charity && !charityAllowed([...merged.keys()], chisinauDate(now))) {
+    throw new QuoteError(
+      "CHARITY_NOT_AVAILABLE",
+      `Box Caritabil is available until ${CHARITY.endsOn} (Chișinău time), only for ${CHARITY.boxIds.join(", ")}, and every box in the order must be one of them`,
+    );
+  }
+  // A donated box is not delivered to the buyer: no zone rules, no delivery fee.
+  if (input.zone === "moldova" && !input.charity) {
     if (hasCustom && !RULES.custom.deliversOutsideChisinau) {
       throw new QuoteError(
         "CUSTOM_BOX_CHISINAU_ONLY",
@@ -201,7 +218,9 @@ export function quote(input: QuoteInput): Quote {
 
   const discountedSubtotal = subtotal - (offer?.discount ?? 0);
 
-  const delivery = deliveryFor(input.zone, discountedSubtotal, onlyCustom);
+  const delivery: Quote["delivery"] = input.charity
+    ? { fee: 0, reason: "charity_donation" }
+    : deliveryFor(input.zone, discountedSubtotal, onlyCustom);
 
   return {
     currency: "MDL",
@@ -214,7 +233,13 @@ export function quote(input: QuoteInput): Quote {
     delivery,
     total: discountedSubtotal + delivery.fee,
     customGiftPending: hasCustom,
+    ...(input.charity ? { charity: { partner: "CEEF" as const, percent: CHARITY.giftMePercent, giftMeAdds: charityGiftMeAdds(lines) } } : {}),
   };
+}
+
+/** "Box Caritabil": GiftMe's own +10%, on the boxes' list price (offers don't lower it). */
+export function charityGiftMeAdds(lines: { unitPrice: number; quantity: number }[]): number {
+  return lines.reduce((s, l) => s + Math.round((l.unitPrice * l.quantity * CHARITY.giftMePercent) / 100), 0);
 }
 
 /** One advent day with its prices, computed here so every page, agent document and the chat

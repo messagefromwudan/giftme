@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { listOrders } from "@/lib/orders";
+import { CHARITY } from "@/lib/catalog";
+import { charityTotals, listOrders } from "@/lib/orders";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/status";
 import { dbConfigured } from "@/lib/db";
 import { AdminGate, AdminProblem, STORAGE_PROBLEM, StatusBadge, adminLabel, chisinauTime, loadOrProblem } from "./ui";
@@ -23,12 +24,23 @@ export default function AdminPage({ searchParams }: PageProps<"/[lang]/admin">) 
 async function Orders({ searchParams }: { searchParams: PageProps<"/[lang]/admin">["searchParams"] }) {
   const sp = await searchParams;
   const filter = typeof sp.status === "string" && (ORDER_STATUSES as string[]).includes(sp.status) ? (sp.status as OrderStatus) : null;
+  const charityOnly = sp.caritabil === "1";
   const loaded = await loadOrProblem(() => listOrders(1000));
   if (!loaded.ok) return <AdminProblem title="Baza de date nu răspunde">{STORAGE_PROBLEM}</AdminProblem>;
   const all = loaded.data;
-  const orders = filter ? all.filter((o) => o.status === filter) : all;
-  const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, all.filter((o) => o.status === s).length]));
+  const charityAll = all.filter((o) => o.charity);
+  const scope = charityOnly ? charityAll : all;
+  const orders = filter ? scope.filter((o) => o.status === filter) : scope;
+  const counts = Object.fromEntries(ORDER_STATUSES.map((s) => [s, scope.filter((o) => o.status === s).length]));
   const total = all.filter((o) => o.status !== "cancelled").reduce((n, o) => n + o.quote.total, 0);
+  const donated = charityTotals(charityAll);
+  const qs = (status: OrderStatus | null) => {
+    const p = new URLSearchParams();
+    if (status) p.set("status", status);
+    if (charityOnly) p.set("caritabil", "1");
+    const s = p.toString();
+    return s ? `/admin/?${s}` : "/admin/";
+  };
 
   return (
     <div className="space-y-6">
@@ -37,21 +49,36 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/[lang]/admin
           Baza de date nu este conectată: comenzile sunt ținute doar în memorie (doar pentru test local).
         </p>
       )}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Stat label="Comenzi" value={all.length} />
-        <Stat label="Valoare (fără anulate)" value={`${total} MDL`} />
-        <Stat label="De pregătit" value={counts.received} />
-      </div>
+      {charityOnly ? (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Stat label="Boxuri donate (fără anulate)" value={donated.boxes} />
+          <Stat label={`+${CHARITY.giftMePercent}% de la GiftMe (fără anulate)`} value={`${donated.giftMeAdds} MDL`} />
+          <Stat label="Comenzi caritabile" value={charityAll.length} />
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Stat label="Comenzi" value={all.length} />
+          <Stat label="Valoare (fără anulate)" value={`${total} MDL`} />
+          <Stat label="De pregătit" value={counts.received} />
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Link href="/admin/" className={pill(!filter)}>
-          Toate ({all.length})
+        <Link href={charityOnly ? "/admin/?caritabil=1" : "/admin/"} className={pill(!filter)}>
+          Toate ({scope.length})
         </Link>
         {ORDER_STATUSES.map((s) => (
-          <Link key={s} href={`/admin/?status=${s}`} className={pill(filter === s)}>
+          <Link key={s} href={qs(s)} className={pill(filter === s)}>
             {adminLabel(s)} ({counts[s]})
           </Link>
         ))}
+        <Link
+          href={charityOnly ? (filter ? `/admin/?status=${filter}` : "/admin/") : `/admin/?caritabil=1${filter ? `&status=${filter}` : ""}`}
+          className={pill(charityOnly)}
+          aria-pressed={charityOnly}
+        >
+          ❤ Caritabil ({charityAll.length})
+        </Link>
         <span className="grow" />
         <form action="/api/admin/export" method="get" className="flex gap-2">
           <button name="format" value="xlsx" className="btn btn-primary !min-h-10 !py-2 text-sm">
@@ -85,12 +112,13 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/[lang]/admin
                       {o.id}
                     </Link>
                     {o.customGift && <span className="ml-1 rounded bg-red px-1 text-xs text-white">GM-09</span>}
+                    {o.charity && <span className="ml-1 rounded bg-red px-1 text-xs text-white">❤ Caritabil</span>}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{chisinauTime(o.createdAt)}</td>
                   <td className="px-3 py-2">{o.buyer.name}</td>
                   <td className="px-3 py-2">{o.quote.lines.map((l) => `${l.quantity}×${l.boxId}`).join(", ")}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{o.quote.total} MDL</td>
-                  <td className="px-3 py-2 whitespace-nowrap">{o.delivery.date}</td>
+                  <td className="px-3 py-2 whitespace-nowrap">{o.charity ? "donație (CEEF)" : o.delivery.date}</td>
                   <td className="px-3 py-2">
                     <StatusBadge status={o.status} />
                   </td>

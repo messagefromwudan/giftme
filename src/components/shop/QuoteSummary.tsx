@@ -24,11 +24,13 @@ export function QuoteSummary({
   // Free only when strictly over the threshold: at exactly 800 MDL one more leu is still missing.
   const missing = RULES.delivery.freeOverChisinau + 1 - quote.discountedSubtotal;
   const deliveryText =
-    quote.delivery.reason === "included_in_custom_box"
-      ? t.deliveryIncluded
-      : quote.delivery.fee === 0
-        ? t.deliveryFree
-        : `${quote.delivery.fee} MDL`;
+    quote.delivery.reason === "charity_donation"
+      ? t.deliveryCharity
+      : quote.delivery.reason === "included_in_custom_box"
+        ? t.deliveryIncluded
+        : quote.delivery.fee === 0
+          ? t.deliveryFree
+          : `${quote.delivery.fee} MDL`;
 
   return (
     <div aria-live="polite" aria-busy={loading} className={loading ? "opacity-60 transition" : "transition"}>
@@ -69,6 +71,11 @@ export function QuoteSummary({
         </div>
       </dl>
       {quote.customGiftPending && <p className="mt-2 text-sm text-muted">{t.giftPending}</p>}
+      {quote.charity && (
+        <p className="mt-3 rounded-xl border-2 border-red bg-white px-3 py-2 text-sm">
+          <strong>{t.charityTitle}</strong> {t.charityAdds(quote.charity.giftMeAdds)}
+        </p>
+      )}
       {quote.offer && (
         <p className="mt-3 rounded-xl bg-blush px-3 py-2 text-sm">
           {t.bestOffer} <strong>{quote.offer.name}</strong>

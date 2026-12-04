@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { BOXES, CUSTOM_BOX_ID, RULES, boxMinLeadDays, getBox, type Locale } from "./catalog";
+import { BOXES, CHARITY, CUSTOM_BOX_ID, RULES, boxMinLeadDays, getBox, type Locale } from "./catalog";
 import { chisinauDate, quote, type Quote } from "./pricing";
 import {
   checkCode,
@@ -75,21 +75,32 @@ export const orderInputSchema = z
       email: z.email().max(120).transform(normalizeEmail),
       phone: text(20, 6).refine((p) => /^\+?[\d\s()-]{6,20}$/.test(p), "invalid_phone"),
     }),
-    recipient: z.object({ name: text(80, 1) }),
-    personalization: z.object({
-      occasion: optionalText(80),
-      engraving: optionalText(60),
-      labels: optionalText(600, true),
-      /** Team/class orders: names or logo notes for individual boxes. */
-      perBoxNames: optionalText(2000, true),
-    }),
-    delivery: z.object({
-      zone: z.enum(["chisinau", "moldova"]),
-      city: optionalText(60),
-      address: text(200, 5),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    }),
-    payment: z.enum(["cash", "transfer"]),
+    // Recipient, personalization and delivery are required unless the order is a "Box Caritabil"
+    // donation (checked in superRefine): a donated box has no name and isn't delivered to the buyer.
+    recipient: z.object({ name: optionalText(80) }).prefault({}),
+    personalization: z
+      .object({
+        occasion: optionalText(80),
+        engraving: optionalText(60),
+        labels: optionalText(600, true),
+        /** Team/class orders: names or logo notes for individual boxes. */
+        perBoxNames: optionalText(2000, true),
+      })
+      .prefault({}),
+    delivery: z
+      .object({
+        zone: z.enum(["chisinau", "moldova"]).default("chisinau"),
+        city: optionalText(60),
+        address: optionalText(200),
+        date: z.string().max(10).optional().default(""),
+      })
+      .prefault({}),
+    /** Required, except on charity orders (always "transfer" there). */
+    payment: z.enum(["cash", "transfer"]).optional(),
+    /** "Box Caritabil": GiftMe donates the boxes through CEEF's «Cutia Speranței» (see CHARITY). */
+    charity: z.boolean().optional(),
+    /** Charity orders only: the anonymous postcard; empty = CHARITY.defaultCard. */
+    charityCard: optionalText(200, true),
     customGift: z.object({ idea: text(300, 3, true) }).optional(),
     code: z.string().max(40).transform(normalizeCode).optional(),
     notes: optionalText(500, true),
@@ -97,13 +108,34 @@ export const orderInputSchema = z
     acceptCustomTerms: z.boolean().optional(),
   })
   .superRefine((o, ctx) => {
+    if (!o.charity) {
+      if (o.recipient.name.length < 1) ctx.addIssue({ code: "custom", path: ["recipient", "name"], message: "required" });
+      if (o.delivery.address.length < 5) ctx.addIssue({ code: "custom", path: ["delivery", "address"], message: "required" });
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(o.delivery.date))
+        ctx.addIssue({ code: "custom", path: ["delivery", "date"], message: "required" });
+      if (!o.payment) ctx.addIssue({ code: "custom", path: ["payment"], message: "required" });
+    }
     const hasCustom = o.items.some((i) => i.boxId.toUpperCase() === CUSTOM_BOX_ID);
     if (hasCustom && !o.customGift) ctx.addIssue({ code: "custom", path: ["customGift", "idea"], message: "required" });
     if (hasCustom && o.acceptCustomTerms !== true)
       ctx.addIssue({ code: "custom", path: ["acceptCustomTerms"], message: "required" });
-    if (o.delivery.zone === "moldova" && o.delivery.city.length < 2)
+    if (!o.charity && o.delivery.zone === "moldova" && o.delivery.city.length < 2)
       ctx.addIssue({ code: "custom", path: ["delivery", "city"], message: "required" });
-  });
+  })
+  // A donated box is made without a name and goes to CEEF, not to an address; it can't be paid on
+  // delivery to the buyer, so it is paid by transfer. Whatever was sent for those fields is dropped.
+  .transform((o) =>
+    o.charity
+      ? {
+          ...o,
+          recipient: { name: "" },
+          personalization: { occasion: "", engraving: "", labels: "", perBoxNames: "" },
+          delivery: { zone: "chisinau" as const, city: "", address: "", date: "" },
+          payment: "transfer" as const,
+          charityCard: o.charityCard || CHARITY.defaultCard,
+        }
+      : { ...o, payment: o.payment ?? ("transfer" as const), charityCard: "" },
+  );
 
 export type OrderInput = z.input<typeof orderInputSchema>;
 export type ValidOrderInput = z.output<typeof orderInputSchema>;
@@ -150,6 +182,11 @@ export type Order = {
   };
   /** The buyer's own REFER A FRIEND code, issued when the order is confirmed. */
   referralCode?: string;
+  /** "Box Caritabil": GiftMe donates the boxes through CEEF; recipient and delivery stay empty.
+   *  Stored in orders.data (data->>'charity' = 'true'); quote.charity holds GiftMe's +10%. */
+  charity?: true;
+  /** Charity orders: the anonymous postcard text. */
+  charityCard?: string;
   emails: Partial<Record<"admin" | "customer" | "approval" | "status", string>>;
 };
 
@@ -179,6 +216,16 @@ async function saveOrder(order: Order) {
 
 export async function listOrders(limit = 500): Promise<Order[]> {
   return db().listOrders(limit);
+}
+
+/** Admin "Caritabil" filter: boxes donated and GiftMe's own +10%, cancelled orders left out. */
+export function charityTotals(orders: Order[]) {
+  const live = orders.filter((o) => o.charity && o.status !== "cancelled");
+  return {
+    orders: live.length,
+    boxes: live.reduce((n, o) => n + o.quote.boxCount, 0),
+    giftMeAdds: live.reduce((n, o) => n + (o.quote.charity?.giftMeAdds ?? 0), 0),
+  };
 }
 
 /** Tracking: either the secret token from the link, or order number + buyer email. */
@@ -215,7 +262,13 @@ export type PricedOrder = {
 
 /** Validates the code and credit against the database, then prices on the server. */
 export async function priceOrder(
-  input: { items: { boxId: string; quantity: number }[]; zone: "chisinau" | "moldova"; code?: string; email?: string },
+  input: {
+    items: { boxId: string; quantity: number }[];
+    zone: "chisinau" | "moldova";
+    code?: string;
+    email?: string;
+    charity?: boolean;
+  },
   excludeOrderId?: string,
 ): Promise<PricedOrder> {
   let codeRecord: CodeRecord | undefined;
@@ -238,6 +291,7 @@ export async function priceOrder(
     zone: input.zone,
     code: codeRecord ? { type: codeRecord.type, code: codeRecord.code } : undefined,
     referralCredit: credit,
+    charity: input.charity,
   });
   if (codeRecord) code = { code: codeRecord.code, type: codeRecord.type, applied: q.offerSource === "code" };
   return { quote: q, code, codeRecord, usesCredit: q.offerSource === "credit" };
@@ -254,9 +308,13 @@ export async function createOrder(
     throw new OrderError("INVALID_INPUT", "Some fields are missing or invalid", z.flattenError(parsed.error));
   }
   const input = parsed.data;
+  // Box Caritabil is a website option only (it isn't part of the agent API or MCP).
+  if (input.charity && opts.source !== "web") {
+    throw new OrderError("CHARITY_WEB_ONLY", "Box Caritabil can be chosen only on the website");
+  }
 
   const bounds = deliveryDateBounds(opts.now, input.items);
-  if (input.delivery.date < bounds.min || input.delivery.date > bounds.max) {
+  if (!input.charity && (input.delivery.date < bounds.min || input.delivery.date > bounds.max)) {
     const why = bounds.minLeadDays > RULES.delivery.minLeadDays
       ? ` (YOUR BOX GM-09 needs at least ${bounds.minLeadDays} days)`
       : "";
@@ -278,6 +336,7 @@ export async function createOrder(
     zone: input.delivery.zone,
     code: input.code,
     email: input.buyer.email,
+    charity: input.charity,
   });
 
   const id = await db().nextOrderId();
@@ -315,6 +374,7 @@ export async function createOrder(
     quote: priced.quote,
     code: priced.code,
     customGift: input.customGift ? { idea: input.customGift.idea, status: "awaiting_quote" } : undefined,
+    ...(input.charity ? { charity: true as const, charityCard: input.charityCard } : {}),
     emails: {},
   };
 
@@ -339,6 +399,7 @@ export async function confirmOrder(order: Order, by: string): Promise<Order> {
         zone: order.delivery.zone,
         code: order.code?.code,
         email: order.buyer.email,
+        charity: order.charity,
       },
       order.id,
     );
@@ -350,6 +411,7 @@ export async function confirmOrder(order: Order, by: string): Promise<Order> {
       : (await priceOrder({
           items: order.quote.lines.map((l) => ({ boxId: l.boxId, quantity: l.quantity })),
           zone: order.delivery.zone,
+          charity: order.charity,
         })).quote;
     order.code = priced.code && { ...priced.code, applied: ok && priced.quote.offerSource === "code" };
   }

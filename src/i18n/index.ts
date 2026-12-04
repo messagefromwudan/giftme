@@ -1,4 +1,4 @@
-import { RULES, ruleDate, type Locale } from "@/lib/catalog";
+import { CHARITY, RULES, ruleDate, type Locale } from "@/lib/catalog";
 
 export const LOCALES: Locale[] = ["ro", "en"];
 
@@ -281,6 +281,13 @@ const ro = {
     approveButton: "Da, confirm comanda",
     approved: "Gata! Comanda e confirmată și ți-am trimis confirmarea pe email.",
     alreadyApproved: "Comanda era deja confirmată.",
+    deliveryCharity: "gratuită (Box Caritabil)",
+    charityAdds: (n: number) => `GiftMe adaugă la donație încă ${n} MDL, din banii noștri. Tu nu plătești nimic în plus.`,
+    charityTitle: "Box Caritabil ❤",
+    charityCard: "Mesaj pe felicitarea anonimă (opțional)",
+    charityCardHint: `Boxul se face fără nume. Dacă lași câmpul gol, scriem: „${CHARITY.defaultCard}”.`,
+    charityRecipient: "Donat prin «Cutia Speranței» (CEEF)",
+    charityPayment: "La Box Caritabil plata se face prin transfer bancar: îți trimitem detaliile prin email.",
   },
   msg: {
     title: "Mesajul tău pentru codul QR",
@@ -697,6 +704,13 @@ const en: Dict = {
     approveButton: "Yes, confirm the order",
     approved: "Done! Your order is confirmed and we emailed you a confirmation.",
     alreadyApproved: "This order was already confirmed.",
+    deliveryCharity: "free (Charity Box)",
+    charityAdds: (n: number) => `GiftMe adds another ${n} MDL to the donation, from our own money. You pay nothing extra.`,
+    charityTitle: "Charity Box ❤",
+    charityCard: "Message on the anonymous postcard (optional)",
+    charityCardHint: `The box is made without a name. If you leave this empty, we write: “${CHARITY.defaultCard}” (“From someone who thought of you”).`,
+    charityRecipient: "Donated through «Cutia Speranței» (CEEF)",
+    charityPayment: "A Charity Box is paid by bank transfer: we'll email you the payment details.",
   },
   msg: {
     title: "Your message for the QR code",

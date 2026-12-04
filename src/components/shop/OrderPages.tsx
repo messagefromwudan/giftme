@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
-import type { Locale } from "@/lib/catalog";
+import { CHARITY, type Locale } from "@/lib/catalog";
 import type { Quote } from "@/lib/pricing";
 import { STATUS_LABEL, type OrderStatus } from "@/lib/status";
 import { getDict, href } from "@/i18n";
@@ -23,6 +23,8 @@ export type PublicOrder = {
   quote: Quote;
   customGift?: { idea: string; status: string; amount?: number };
   referralCode?: string;
+  /** "Box Caritabil": donated through CEEF, no recipient or delivery date. */
+  charity?: boolean;
 };
 
 async function fetchOrder(body: object): Promise<{ order?: PublicOrder; error?: string }> {
@@ -47,7 +49,8 @@ const fmt = (iso: string, lang: Locale) =>
 
 export function OrderCard({ lang, order, token }: { lang: Locale; order: PublicOrder; token?: string }) {
   const t = getDict(lang).shop;
-  const canRecord = token && order.status !== "awaiting_approval" && order.status !== "cancelled";
+  // A donated box is made without a name: no QR message for it.
+  const canRecord = token && !order.charity && order.status !== "awaiting_approval" && order.status !== "cancelled";
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
       <div className="space-y-5 rounded-3xl p-6 ring-1 ring-black/10">
@@ -60,12 +63,21 @@ export function OrderCard({ lang, order, token }: { lang: Locale; order: PublicO
           <p className="mt-1 inline-block rounded-full bg-ink px-4 py-1.5 font-semibold text-white">{order.statusLabel}</p>
         </div>
         <dl className="grid gap-2 text-[0.95rem] sm:grid-cols-[160px_1fr]">
-          <dt className="text-muted">{t.recipient}</dt>
-          <dd>{order.recipient}</dd>
-          <dt className="text-muted">{t.date}</dt>
-          <dd>
-            {order.delivery.date} · {order.delivery.zone === "chisinau" ? t.zoneChisinau : order.delivery.city}
-          </dd>
+          {order.charity ? (
+            <>
+              <dt className="text-muted">{t.charityTitle}</dt>
+              <dd>{t.charityRecipient}</dd>
+            </>
+          ) : (
+            <>
+              <dt className="text-muted">{t.recipient}</dt>
+              <dd>{order.recipient}</dd>
+              <dt className="text-muted">{t.date}</dt>
+              <dd>
+                {order.delivery.date} · {order.delivery.zone === "chisinau" ? t.zoneChisinau : order.delivery.city}
+              </dd>
+            </>
+          )}
           <dt className="text-muted">{t.s5}</dt>
           <dd>{order.payment === "cash" ? t.cash : `${t.transfer}. ${t.transferHint}`}</dd>
           {order.customGift && (
@@ -133,7 +145,8 @@ export function ThankYou({ lang }: { lang: Locale }) {
     <div className="space-y-6">
       <div>
         <p className="hand text-4xl text-red">{getDict(lang).hero.tag}</p>
-        <h1 className="mt-2 text-4xl sm:text-5xl">{t.thanksTitle}</h1>
+        <h1 className="mt-2 text-4xl sm:text-5xl">{order?.charity ? CHARITY.text.thanksTitle[lang] : t.thanksTitle}</h1>
+        {order?.charity && <p className="mt-3 text-xl">{CHARITY.text.thanksText[lang]}</p>}
         <p className="mt-3 text-lg text-muted">{t.thanksText}</p>
       </div>
       {order && <OrderCard lang={lang} order={order} token={token} />}

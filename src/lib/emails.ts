@@ -1,6 +1,6 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { RULES, SITE, type Locale } from "./catalog";
+import { CHARITY, RULES, SITE, type Locale } from "./catalog";
 import { orderBaseUrl } from "./origin";
 import { STATUS_LABEL, type Order } from "./orders";
 
@@ -71,6 +71,10 @@ const T = {
       "Un asistent AI a pregătit această comandă în numele tău. Nu o procesăm până nu o confirmi tu. Dacă nu ai cerut-o, ignoră acest email.",
     approveCta: "Confirm comanda",
     contact: "Întrebări? Scrie-ne la",
+    charityAdds: (n: number) => `Box Caritabil ❤: GiftMe adaugă la donație încă <strong>${n} MDL</strong>, din banii noștri. Tu nu plătești nimic în plus.`,
+    charityCard: "Pe felicitarea anonimă scriem",
+    charityNoDelivery: "Boxul nu ți se livrează ție: îl facem fără nume și îl donăm prin «Cutia Speranței» (CEEF). Livrarea e gratuită.",
+    charitySubject: "Box Caritabil ❤",
   },
   en: {
     practice:
@@ -97,6 +101,10 @@ const T = {
       "An AI assistant prepared this order on your behalf. We won't process it until you confirm it. If you didn't ask for it, ignore this email.",
     approveCta: "Confirm the order",
     contact: "Questions? Write to",
+    charityAdds: (n: number) => `Charity Box ❤: GiftMe adds another <strong>${n} MDL</strong> to the donation, from our own money. You pay nothing extra.`,
+    charityCard: "On the anonymous postcard we write",
+    charityNoDelivery: "The box isn't delivered to you: we make it without a name and donate it through «Cutia Speranței» (CEEF). Delivery is free.",
+    charitySubject: "Charity Box ❤",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -138,11 +146,13 @@ ${rows}
 <tr><td>${t.subtotal}</td><td align="right">${q.subtotal} MDL</td></tr>${offer}
 <tr><td>${t.delivery}</td><td align="right">${del}</td></tr>
 <tr><td><strong>${t.total}</strong></td><td align="right"><strong>${q.total} MDL</strong></td></tr></table>
-${q.customGiftPending ? `<p style="font-size:14px">${t.giftPending}</p>` : ""}`;
+${q.customGiftPending ? `<p style="font-size:14px">${t.giftPending}</p>` : ""}
+${q.charity ? `<p style="font-size:14px;border:2px solid #e11d2e;border-radius:12px;padding:10px">${t.charityAdds(q.charity.giftMeAdds)}</p>` : ""}`;
 }
 
 export function customerConfirmation(o: Order) {
   const t = T[o.lang];
+  if (o.charity) return charityConfirmation(o);
   const body = `${notice(o.lang)}
 <h1 style="font-size:22px">${esc(t.thanks(o.buyer.name.split(" ")[0]))}</h1>
 <p>${t.received} <strong>${o.id}</strong></p>
@@ -155,6 +165,24 @@ ${btn(recordUrl(o), t.record)}
 ${o.referralCode ? `<p style="font-size:14px">${t.referral(o.referralCode)}</p>` : ""}
 <p style="font-size:14px">${t.contact} ${SITE.email}.</p>`;
   return { subject: `GiftMe! ${o.id} · ${o.lang === "ro" ? "comandă de exercițiu" : "practice order"}`, html: layout(body) };
+}
+
+/** "Box Caritabil": no address, no QR message (the box is made without a name). */
+function charityConfirmation(o: Order) {
+  const t = T[o.lang];
+  const body = `${notice(o.lang)}
+<h1 style="font-size:22px">${esc(CHARITY.text.thanksTitle[o.lang])}</h1>
+<p style="font-size:16px">${esc(CHARITY.text.thanksText[o.lang])}</p>
+<p>${t.received} <strong>${o.id}</strong></p>
+${summary(o)}
+<p style="font-size:14px">${t.payTransfer}</p>
+<p style="font-size:14px">${t.charityNoDelivery}</p>
+<p style="font-size:14px">${t.charityCard}: <em>„${esc(o.charityCard || CHARITY.defaultCard)}”</em></p>
+<p style="font-size:14px"><a href="${esc(trackUrl(o))}">${t.track}</a></p>
+${o.referralCode ? `<p style="font-size:14px">${t.referral(o.referralCode)}</p>` : ""}
+<p style="font-size:14px">${t.contact} ${SITE.email}.</p>`;
+  const practice = o.lang === "ro" ? "comandă de exercițiu" : "practice order";
+  return { subject: `GiftMe! ${o.id} · ${t.charitySubject} · ${practice}`, html: layout(body) };
 }
 
 export function approvalRequest(o: Order) {
@@ -191,12 +219,14 @@ export function adminNotification(o: Order) {
 ${summary({ ...o, lang: "ro" })}
 <table cellpadding="4" style="font-size:14px">
 ${field("Cumpărător", `${o.buyer.name} · ${o.buyer.email} · ${o.buyer.phone}`)}
+${o.charity ? field("Box Caritabil", `DA · se donează prin «${CHARITY.campaign}» (CEEF) · +${CHARITY.giftMePercent}% GiftMe: ${o.quote.charity?.giftMeAdds ?? 0} MDL`) : ""}
+${o.charity ? field("Felicitare anonimă", o.charityCard) : ""}
 ${field("Destinatar", o.recipient.name)}
 ${field("Ocazie", p.occasion)}
 ${field("Gravare", p.engraving)}
 ${field("Etichete", p.labels)}
 ${field("Nume pe cutii", p.perBoxNames)}
-${field("Livrare", `${o.delivery.date} · ${o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city} · ${o.delivery.address}`)}
+${field("Livrare", o.charity ? "nu se livrează cumpărătorului (donație, fără nume)" : `${o.delivery.date} · ${o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city} · ${o.delivery.address}`)}
 ${field("Plată", o.payment === "cash" ? "numerar la livrare" : "transfer bancar (trimitem detaliile)")}
 ${field("Cod", o.code ? `${o.code.code} · ${o.code.applied ? "aplicat" : `neaplicat${o.code.rejected ? ` (${o.code.rejected})` : ""}`}` : "")}
 ${field("Cadou GM-09", o.customGift?.idea)}
@@ -204,7 +234,7 @@ ${field("Note client", o.notes)}
 </table>
 ${o.customGift ? `<p style="font-size:14px">GM-09: trimiteți cotația din panoul de administrare. Peste ${RULES.custom.maxGiftValueWithoutApproval} MDL e nevoie de aprobarea coordonatorului.</p>` : ""}
 ${btn(adminUrl(o), "Deschide în admin")}`;
-  return { subject: `Comandă nouă ${o.id} · ${o.quote.total} MDL · ${o.source}`, html: layout(body) };
+  return { subject: `${o.charity ? "❤ Box Caritabil · " : ""}Comandă nouă ${o.id} · ${o.quote.total} MDL · ${o.source}`, html: layout(body) };
 }
 
 export async function sendOrderEmails(o: Order) {

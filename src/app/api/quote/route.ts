@@ -8,6 +8,8 @@ const schema = z.object({
   zone: z.enum(["chisinau", "moldova"]).default("chisinau"),
   code: z.string().max(40).optional(),
   email: z.email().max(120).optional().or(z.literal("").transform(() => undefined)),
+  /** "Box Caritabil" (website checkout). */
+  charity: z.boolean().optional(),
 });
 
 // Prices a cart on the server. The browser never computes prices or discounts.

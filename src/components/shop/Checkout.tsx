@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CUSTOM_BOX_ID, RULES, type Locale } from "@/lib/catalog";
+import { CHARITY, CUSTOM_BOX_ID, RULES, type Locale } from "@/lib/catalog";
 import { useCart } from "@/lib/cart";
 import { getDict, href } from "@/i18n";
 import { QuoteSummary } from "./QuoteSummary";
 import { PracticeNotice } from "./PracticeNotice";
 import { useQuote } from "./useQuote";
+import { CharityOption } from "../charity/CharityOption";
+import { useCharity } from "../charity/useCharity";
 
 type Form = {
   recipient: string;
@@ -27,6 +29,7 @@ type Form = {
   payment: "cash" | "transfer";
   code: string;
   notes: string;
+  charityCard: string;
   acceptTerms: boolean;
   acceptCustomTerms: boolean;
   website: string;
@@ -49,6 +52,7 @@ const EMPTY: Form = {
   payment: "cash",
   code: "",
   notes: "",
+  charityCard: "",
   acceptTerms: false,
   acceptCustomTerms: false,
   website: "",
@@ -71,7 +75,9 @@ export function Checkout({ lang }: { lang: Locale }) {
 
   const hasCustom = cart.items.some((i) => i.boxId === CUSTOM_BOX_ID);
   const boxCount = cart.count;
-  const { data, loading } = useQuote(cart.items, { zone: f.zone, code: appliedCode, email: f.email });
+  // Box Caritabil: the box is donated through CEEF, so no recipient, personalization or address.
+  const charity = useCharity(cart.items.map((i) => i.boxId)).active;
+  const { data, loading } = useQuote(cart.items, { zone: f.zone, code: appliedCode, email: f.email, charity });
 
   // Restore a draft (without consents or the honeypot) so a reload doesn't lose typing.
   useEffect(() => {
@@ -89,7 +95,7 @@ export function Checkout({ lang }: { lang: Locale }) {
     } catch {}
   }, [f]);
 
-  const HINTED: (keyof Form)[] = ["occasion", "engraving", "labels", "perBoxNames", "giftIdea", "email", ...(hasCustom ? ["date" as const] : [])];
+  const HINTED: (keyof Form)[] = ["occasion", "engraving", "labels", "perBoxNames", "giftIdea", "email", "charityCard", ...(hasCustom ? ["date" as const] : [])];
   const inp = (id: keyof Form) => {
     const described = [HINTED.includes(id) && `f-${id}-hint`, errors[id] && `f-${id}-err`].filter(Boolean).join(" ");
     return {
@@ -122,16 +128,18 @@ export function Checkout({ lang }: { lang: Locale }) {
     const req = (k: keyof Form, ok: boolean) => {
       if (!ok) e[k] = t.required;
     };
-    req("recipient", f.recipient.trim().length >= 1);
-    req("address", f.address.trim().length >= 5);
-    req("date", Boolean(f.date));
-    const dates = data?.deliveryDates;
-    if (f.date && dates && (f.date < dates.min || f.date > dates.max)) e.date = t.dateRange(dates.min, dates.max);
+    if (!charity) {
+      req("recipient", f.recipient.trim().length >= 1);
+      req("address", f.address.trim().length >= 5);
+      req("date", Boolean(f.date));
+      const dates = data?.deliveryDates;
+      if (f.date && dates && (f.date < dates.min || f.date > dates.max)) e.date = t.dateRange(dates.min, dates.max);
+      if (f.zone === "moldova") req("city", f.city.trim().length >= 2);
+    }
     req("name", f.name.trim().length >= 2);
     req("email", /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.trim()));
     req("phone", /^\+?[\d\s()-]{6,20}$/.test(f.phone.trim()));
     req("acceptTerms", f.acceptTerms);
-    if (f.zone === "moldova") req("city", f.city.trim().length >= 2);
     if (hasCustom) {
       req("giftIdea", f.giftIdea.trim().length >= 3);
       req("acceptCustomTerms", f.acceptCustomTerms);
@@ -154,10 +162,14 @@ export function Checkout({ lang }: { lang: Locale }) {
           lang,
           items: cart.items,
           buyer: { name: f.name, email: f.email, phone: f.phone },
-          recipient: { name: f.recipient },
-          personalization: { occasion: f.occasion, engraving: f.engraving, labels: f.labels, perBoxNames: f.perBoxNames },
-          delivery: { zone: f.zone, city: f.city, address: f.address, date: f.date },
-          payment: f.payment,
+          ...(charity
+            ? { charity: true, charityCard: f.charityCard, payment: "transfer" }
+            : {
+                recipient: { name: f.recipient },
+                personalization: { occasion: f.occasion, engraving: f.engraving, labels: f.labels, perBoxNames: f.perBoxNames },
+                delivery: { zone: f.zone, city: f.city, address: f.address, date: f.date },
+                payment: f.payment,
+              }),
           customGift: hasCustom ? { idea: f.giftIdea } : undefined,
           code: appliedCode || undefined,
           notes: f.notes,
@@ -216,71 +228,90 @@ export function Checkout({ lang }: { lang: Locale }) {
             }}
             className="space-y-6"
           >
-            <Section title={t.s1}>
-              <Field id="recipient" label={t.recipient} error={errors.recipient} required>
-                <input {...inp("recipient")} value={f.recipient} onChange={(e) => set("recipient", e.target.value)} maxLength={80} autoComplete="off" />
-              </Field>
-              <Field id="occasion" label={t.occasion} hint={t.occasionHint}>
-                <input {...inp("occasion")} value={f.occasion} onChange={(e) => set("occasion", e.target.value)} maxLength={80} />
-              </Field>
-            </Section>
+            <CharityOption lang={lang} boxIds={cart.items.map((i) => i.boxId)} where="cart" />
 
-            <Section title={t.s2}>
-              <Field id="engraving" label={t.engraving} hint={t.engravingHint}>
-                <input {...inp("engraving")} value={f.engraving} onChange={(e) => set("engraving", e.target.value)} maxLength={60} />
-              </Field>
-              <Field id="labels" label={t.labels} hint={t.labelsHint}>
-                <textarea {...inp("labels")} rows={3} value={f.labels} onChange={(e) => set("labels", e.target.value)} maxLength={600} />
-              </Field>
-              {boxCount > 1 && (
-                <Field id="perBoxNames" label={t.perBoxNames} hint={t.perBoxNamesHint}>
-                  <textarea {...inp("perBoxNames")} rows={3} value={f.perBoxNames} onChange={(e) => set("perBoxNames", e.target.value)} maxLength={2000} />
-                </Field>
-              )}
-            </Section>
-
-            {hasCustom && (
-              <Section title={t.giftTitle}>
-                <Field id="giftIdea" label={t.giftIdea} hint={t.giftHint} error={errors.giftIdea} required>
-                  <textarea {...inp("giftIdea")} rows={2} value={f.giftIdea} onChange={(e) => set("giftIdea", e.target.value)} maxLength={300} />
+            {charity ? (
+              <Section title={t.charityTitle}>
+                <Field id="charityCard" label={t.charityCard} hint={t.charityCardHint}>
+                  <textarea
+                    {...inp("charityCard")}
+                    rows={2}
+                    value={f.charityCard}
+                    onChange={(e) => set("charityCard", e.target.value)}
+                    maxLength={200}
+                    placeholder={CHARITY.defaultCard}
+                  />
                 </Field>
               </Section>
-            )}
+            ) : (
+              <>
+                <Section title={t.s1}>
+                  <Field id="recipient" label={t.recipient} error={errors.recipient} required>
+                    <input {...inp("recipient")} value={f.recipient} onChange={(e) => set("recipient", e.target.value)} maxLength={80} autoComplete="off" />
+                  </Field>
+                  <Field id="occasion" label={t.occasion} hint={t.occasionHint}>
+                    <input {...inp("occasion")} value={f.occasion} onChange={(e) => set("occasion", e.target.value)} maxLength={80} />
+                  </Field>
+                </Section>
 
-            <Section title={t.s3}>
-              <fieldset>
-                <legend className="mb-2 font-medium">{t.zone}</legend>
-                <div className="flex flex-wrap gap-3" id="f-zone" tabIndex={-1}>
-                  {(["chisinau", "moldova"] as const).map((z) => (
-                    <label key={z} className={radioCls(f.zone === z)}>
-                      <input type="radio" name="zone" value={z} checked={f.zone === z} onChange={() => set("zone", z)} className="accent-red" />
-                      {z === "chisinau" ? t.zoneChisinau : t.zoneMoldova}
-                    </label>
-                  ))}
-                </div>
-                <p className="mt-2 text-sm text-muted">{t.zoneHint}</p>
-                {hasCustom && <p className="mt-1 text-sm text-muted">{t.customChisinauOnly}</p>}
-                {errors.zone && <p className="mt-1 text-sm font-medium text-red-dark">{errors.zone}</p>}
-              </fieldset>
-              {f.zone === "moldova" && (
-                <Field id="city" label={t.city} error={errors.city} required>
-                  <input {...inp("city")} value={f.city} onChange={(e) => set("city", e.target.value)} maxLength={60} autoComplete="address-level2" />
-                </Field>
-              )}
-              <Field id="address" label={t.address} error={errors.address} required>
-                <input {...inp("address")} value={f.address} onChange={(e) => set("address", e.target.value)} maxLength={200} autoComplete="street-address" />
-              </Field>
-              <Field id="date" label={t.date} hint={hasCustom ? t.customLeadHint(RULES.custom.minLeadDays) : undefined} error={errors.date} required>
-                <input
-                  {...inp("date")}
-                  type="date"
-                  value={f.date}
-                  min={data?.deliveryDates.min}
-                  max={data?.deliveryDates.max}
-                  onChange={(e) => set("date", e.target.value)}
-                />
-              </Field>
-            </Section>
+                <Section title={t.s2}>
+                  <Field id="engraving" label={t.engraving} hint={t.engravingHint}>
+                    <input {...inp("engraving")} value={f.engraving} onChange={(e) => set("engraving", e.target.value)} maxLength={60} />
+                  </Field>
+                  <Field id="labels" label={t.labels} hint={t.labelsHint}>
+                    <textarea {...inp("labels")} rows={3} value={f.labels} onChange={(e) => set("labels", e.target.value)} maxLength={600} />
+                  </Field>
+                  {boxCount > 1 && (
+                    <Field id="perBoxNames" label={t.perBoxNames} hint={t.perBoxNamesHint}>
+                      <textarea {...inp("perBoxNames")} rows={3} value={f.perBoxNames} onChange={(e) => set("perBoxNames", e.target.value)} maxLength={2000} />
+                    </Field>
+                  )}
+                </Section>
+
+                {hasCustom && (
+                  <Section title={t.giftTitle}>
+                    <Field id="giftIdea" label={t.giftIdea} hint={t.giftHint} error={errors.giftIdea} required>
+                      <textarea {...inp("giftIdea")} rows={2} value={f.giftIdea} onChange={(e) => set("giftIdea", e.target.value)} maxLength={300} />
+                    </Field>
+                  </Section>
+                )}
+
+                <Section title={t.s3}>
+                  <fieldset>
+                    <legend className="mb-2 font-medium">{t.zone}</legend>
+                    <div className="flex flex-wrap gap-3" id="f-zone" tabIndex={-1}>
+                      {(["chisinau", "moldova"] as const).map((z) => (
+                        <label key={z} className={radioCls(f.zone === z)}>
+                          <input type="radio" name="zone" value={z} checked={f.zone === z} onChange={() => set("zone", z)} className="accent-red" />
+                          {z === "chisinau" ? t.zoneChisinau : t.zoneMoldova}
+                        </label>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-sm text-muted">{t.zoneHint}</p>
+                    {hasCustom && <p className="mt-1 text-sm text-muted">{t.customChisinauOnly}</p>}
+                    {errors.zone && <p className="mt-1 text-sm font-medium text-red-dark">{errors.zone}</p>}
+                  </fieldset>
+                  {f.zone === "moldova" && (
+                    <Field id="city" label={t.city} error={errors.city} required>
+                      <input {...inp("city")} value={f.city} onChange={(e) => set("city", e.target.value)} maxLength={60} autoComplete="address-level2" />
+                    </Field>
+                  )}
+                  <Field id="address" label={t.address} error={errors.address} required>
+                    <input {...inp("address")} value={f.address} onChange={(e) => set("address", e.target.value)} maxLength={200} autoComplete="street-address" />
+                  </Field>
+                  <Field id="date" label={t.date} hint={hasCustom ? t.customLeadHint(RULES.custom.minLeadDays) : undefined} error={errors.date} required>
+                    <input
+                      {...inp("date")}
+                      type="date"
+                      value={f.date}
+                      min={data?.deliveryDates.min}
+                      max={data?.deliveryDates.max}
+                      onChange={(e) => set("date", e.target.value)}
+                    />
+                  </Field>
+                </Section>
+              </>
+            )}
 
             <Section title={t.s4}>
               <Field id="name" label={t.name} error={errors.name} required>
@@ -295,15 +326,21 @@ export function Checkout({ lang }: { lang: Locale }) {
             </Section>
 
             <Section title={t.s5}>
-              <div className="flex flex-wrap gap-3">
-                {(["cash", "transfer"] as const).map((p) => (
-                  <label key={p} className={radioCls(f.payment === p)}>
-                    <input type="radio" name="payment" value={p} checked={f.payment === p} onChange={() => set("payment", p)} className="accent-red" />
-                    {p === "cash" ? t.cash : t.transfer}
-                  </label>
-                ))}
-              </div>
-              {f.payment === "transfer" && <p className="text-sm text-muted">{t.transferHint}</p>}
+              {charity ? (
+                <p>{t.charityPayment}</p>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-3">
+                    {(["cash", "transfer"] as const).map((p) => (
+                      <label key={p} className={radioCls(f.payment === p)}>
+                        <input type="radio" name="payment" value={p} checked={f.payment === p} onChange={() => set("payment", p)} className="accent-red" />
+                        {p === "cash" ? t.cash : t.transfer}
+                      </label>
+                    ))}
+                  </div>
+                  {f.payment === "transfer" && <p className="text-sm text-muted">{t.transferHint}</p>}
+                </>
+              )}
 
               <Field id="code" label={t.code}>
                 <div className="flex gap-2">
@@ -367,7 +404,7 @@ export function Checkout({ lang }: { lang: Locale }) {
             </button>
           </form>
         ) : (
-          <Review lang={lang} f={f} hasCustom={hasCustom} onEdit={() => setStep("form")}>
+          <Review lang={lang} f={f} hasCustom={hasCustom} charity={charity} onEdit={() => setStep("form")}>
             {submitError && (
               <p role="alert" className="font-medium text-red-dark">
                 {submitError}
@@ -381,7 +418,7 @@ export function Checkout({ lang }: { lang: Locale }) {
       </div>
 
       <aside className="h-fit rounded-3xl bg-cream p-6 lg:sticky lg:top-24">
-        <QuoteSummary lang={lang} quote={data?.quote ?? null} loading={loading} showFreeHint={f.zone === "chisinau"} thumbs />
+        <QuoteSummary lang={lang} quote={data?.quote ?? null} loading={loading} showFreeHint={!charity && f.zone === "chisinau"} thumbs />
       </aside>
     </div>
   );
@@ -478,28 +515,38 @@ function Review({
   lang,
   f,
   hasCustom,
+  charity,
   onEdit,
   children,
 }: {
   lang: Locale;
   f: Form;
   hasCustom: boolean;
+  charity: boolean;
   onEdit: () => void;
   children: ReactNode;
 }) {
   const t = getDict(lang).shop;
-  const rows: [string, string][] = [
-    [t.recipient, f.recipient],
-    [t.occasion, f.occasion],
-    [t.engraving, f.engraving],
-    [t.labels, f.labels],
-    [t.perBoxNames, f.perBoxNames],
-    ...(hasCustom ? [[t.giftIdea, f.giftIdea] as [string, string]] : []),
-    [t.s3, `${f.zone === "chisinau" ? t.zoneChisinau : f.city} · ${f.address} · ${f.date}`],
-    [t.s4, `${f.name} · ${f.email} · ${f.phone}`],
-    [t.s5, f.payment === "cash" ? t.cash : `${t.transfer}. ${t.transferHint}`],
-    [t.notes, f.notes],
-  ];
+  const rows: [string, string][] = charity
+    ? [
+        [t.charityTitle, t.charityRecipient],
+        [t.charityCard, f.charityCard.trim() || CHARITY.defaultCard],
+        [t.s4, `${f.name} · ${f.email} · ${f.phone}`],
+        [t.s5, `${t.transfer}. ${t.transferHint}`],
+        [t.notes, f.notes],
+      ]
+    : [
+        [t.recipient, f.recipient],
+        [t.occasion, f.occasion],
+        [t.engraving, f.engraving],
+        [t.labels, f.labels],
+        [t.perBoxNames, f.perBoxNames],
+        ...(hasCustom ? [[t.giftIdea, f.giftIdea] as [string, string]] : []),
+        [t.s3, `${f.zone === "chisinau" ? t.zoneChisinau : f.city} · ${f.address} · ${f.date}`],
+        [t.s4, `${f.name} · ${f.email} · ${f.phone}`],
+        [t.s5, f.payment === "cash" ? t.cash : `${t.transfer}. ${t.transferHint}`],
+        [t.notes, f.notes],
+      ];
   return (
     <section aria-labelledby="review-title" className="space-y-5 rounded-3xl p-6 ring-1 ring-black/10">
       <div className="flex items-center justify-between gap-4">

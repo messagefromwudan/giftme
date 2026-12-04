@@ -10,6 +10,7 @@ import { SocialIcon } from "@/components/SocialIcon";
 import { JsonLd, organizationLd } from "@/lib/jsonld";
 import { adventSchedule } from "@/lib/pricing";
 import { AdventSection } from "@/components/advent/AdventSection";
+import { CharityBanner } from "@/components/charity/CharityBanner";
 import { Garland, Snowflake } from "@/components/advent/AdventDecor";
 import { Snowfall } from "@/components/winter/Snowfall";
 import { GIFTY, WINTER_THEME } from "@/lib/season";
@@ -65,6 +66,9 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
           </div>
         </div>
       </section>
+
+      {/* Box Caritabil (GiftMe × CEEF): renders itself only until 24 December (Chișinău date). */}
+      <CharityBanner lang={lang} />
 
       {/* December Advent calendar: renders itself only from 1 to 31 December (Chișinău date). */}
       <AdventSection lang={lang} schedule={advent} />

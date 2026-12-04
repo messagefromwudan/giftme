@@ -23,14 +23,17 @@ const COLUMNS: { header: string; width: number; get: (o: Order) => string | numb
   { header: "Livrare (MDL)", width: 12, get: (o) => o.quote.delivery.fee },
   { header: "Total (MDL)", width: 12, get: (o) => o.quote.total },
   { header: "Plată", width: 14, get: (o) => (o.payment === "cash" ? "numerar la livrare" : "transfer bancar") },
-  { header: "Zonă", width: 12, get: (o) => (o.delivery.zone === "chisinau" ? "Chișinău" : "Moldova") },
-  { header: "Localitate", width: 14, get: (o) => (o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city) },
+  { header: "Zonă", width: 12, get: (o) => (o.charity ? "Donație" : o.delivery.zone === "chisinau" ? "Chișinău" : "Moldova") },
+  { header: "Localitate", width: 14, get: (o) => (o.charity ? "" : o.delivery.zone === "chisinau" ? "Chișinău" : o.delivery.city) },
   { header: "Adresă", width: 30, get: (o) => o.delivery.address },
   { header: "Data livrării", width: 12, get: (o) => o.delivery.date },
   { header: "Cod reducere", width: 16, get: (o) => (o.code?.applied ? o.code.code : "") },
   { header: "Cadou GM-09", width: 24, get: (o) => o.customGift?.idea ?? "" },
   { header: "Cotație cadou (MDL)", width: 12, get: (o) => o.customGift?.amount ?? "" },
   { header: "Status cadou", width: 14, get: (o) => o.customGift?.status ?? "" },
+  { header: "Box Caritabil", width: 10, get: (o) => (o.charity ? "Da" : "") },
+  { header: "GiftMe +10% (MDL)", width: 12, get: (o) => o.quote.charity?.giftMeAdds ?? "" },
+  { header: "Felicitare anonimă", width: 30, get: (o) => o.charityCard ?? "" },
 ];
 
 export const safeCell = (v: string | number) =>
