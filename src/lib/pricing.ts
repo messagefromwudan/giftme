@@ -324,6 +324,8 @@ export function quote(input: QuoteInput): Quote {
     if (q) named(q, "quantity");
 
     // December Advent calendar: every day whose offer runs now (a time window may overlap the next day).
+    // A "Box Caritabil" order gets no Advent discount (GiftMe already adds +10% to the donation):
+    // only the voucher for later (see adventPerksOf).
     const ctx: AdventCtx = { newCustomer: input.advent?.newCustomer === true, pairConfirmed: input.advent?.pairConfirmed === true };
     const exhausted = new Set(input.advent?.exhausted ?? []);
     for (const day of activeAdventDays(now)) {
@@ -331,7 +333,7 @@ export function quote(input: QuoteInput): Quote {
       const name = adventOfferName(day.date);
       const key = day.firstOrders ? firstOrdersKey(day) : undefined;
       const discount = adventDayDiscount(day, lines, ctx);
-      if (discount > 0 && !(key && exhausted.has(key))) {
+      if (!input.charity && discount > 0 && !(key && exhausted.has(key))) {
         candidates.push({ id: "ADVENT", name, discount, source: "advent", ...(key ? { claim: { key, limit: day.firstOrders! } } : {}) });
       }
       perks.push(...adventPerksOf(day, name, input, ctx));
@@ -341,7 +343,7 @@ export function quote(input: QuoteInput): Quote {
       // An Advent promo code works only while its day's offer runs, on that day's boxes.
       const code = input.code;
       const day = activeAdventDays(now).find((d) => d.date === code.day && d.discount?.type === "promo_code");
-      if (day && day.discount?.type === "promo_code" && adventQualifies(day, lines, ctx)) {
+      if (!input.charity && day && day.discount?.type === "promo_code" && adventQualifies(day, lines, ctx)) {
         candidates.push({ id: "ADVENT", name: adventOfferName(day.date), discount: percentOn(adventLines(day, lines), day.discount.percent), source: "code" });
       }
     } else if (input.code?.type === "VOUCHER") {
@@ -388,8 +390,8 @@ export function quote(input: QuoteInput): Quote {
   };
 }
 
-/** What a qualifying Advent day gives besides money off. A "Box Caritabil" order isn't delivered to
- *  the buyer, so it gets only the voucher. Free delivery only in ADVENT.freeDeliveryZones. */
+/** What a qualifying Advent day gives besides money off. A "Box Caritabil" order gets only the
+ *  voucher for later (no gift, no free delivery). Free delivery only in ADVENT.freeDeliveryZones. */
 function adventPerksOf(day: AdventDay, name: string, input: QuoteInput, ctx: AdventCtx): AdventPerk[] {
   const out: AdventPerk[] = [];
   const base = { date: day.date, name };

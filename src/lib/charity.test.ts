@@ -69,11 +69,11 @@ describe("charity quote", () => {
     expect(r.charity).toEqual({ partner: "CEEF", percent: 10, giftMeAdds: 57 });
   });
 
-  it("doesn't stack: the usual best single offer applies (Advent of the day included)", () => {
-    // 4 December: BOX BEAUTY −10% → 405 MDL; GiftMe's +10% is on the box price, 45 MDL.
+  it("no Advent discount (GiftMe already adds +10%); quantity offers still apply, never stacked", () => {
+    // 4 December: BOX BEAUTY −10% for everyone else; a donated one is paid at 450 MDL.
     const advent = at("2026-12-04T12:00:00+02:00", [["GM-05", 1]]);
-    expect(advent.offer).toEqual({ id: "ADVENT", name: "ADVENT 4.12", discount: 45 });
-    expect(advent.total).toBe(405);
+    expect(advent.offer).toBeNull();
+    expect(advent.total).toBe(450);
     expect(advent.charity?.giftMeAdds).toBe(45);
     // 2 boxes: DUO −10%, one offer only.
     const duo = at("2026-12-10T12:00:00+02:00", [["GM-02", 1], ["GM-04", 1]]);

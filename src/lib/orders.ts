@@ -491,6 +491,7 @@ export async function priceOrder(
 function adventCodeMismatch(record: CodeRecord, q: Quote, deliveryDate?: string): string | undefined {
   const ids = q.lines.map((l) => l.boxId as string);
   if (record.type === "ADVENT") {
+    if (q.charity) return "charity";
     const day = adventDayOn(record.advent?.day ?? "");
     if (day && day.boxIds !== "all" && !ids.some((id) => (day.boxIds as readonly string[]).includes(id))) return "no_eligible_box";
   }

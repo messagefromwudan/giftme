@@ -400,11 +400,42 @@ describe("Advent orders", () => {
     }
   });
 
-  it("charity orders get the price offer but not the extras", async () => {
-    setNow(at(5));
-    const o = await createOrder({ ...input(when), charity: true }, { source: "web", now: when }).then((r) => r.order);
-    expect(o.quote.delivery.reason).toBe("charity_donation");
-    expect(o.quote.adventPerks).toBeUndefined();
-    expect(adventDayOn("2026-12-05")?.freeDelivery).toBeDefined();
+  it("Box Caritabil: no Advent discount, gift or free delivery, only the voucher for later", async () => {
+    const charity = { charity: true } as const;
+    // Prices: every kind of Advent discount is left out; the usual quantity offers still apply.
+    expect(q(at(19), [["GM-08", 1]], charity)).toMatchObject({ offer: null, total: 550, delivery: { fee: 0, reason: "charity_donation" } });
+    expect(q(at(7), [["GM-02", 1], ["GM-04", 1]], charity).offer?.id).toBe("DUO"); // nth_item
+    expect(q(at(13), [["GM-05", 3]], charity).offer).toMatchObject({ id: "TRIO", discount: 203 }); // nth_item
+    expect(q(at(22), [["GM-02", 1], ["GM-04", 1]], charity).offer?.id).toBe("DUO"); // bundle
+    expect(q(at(10, "19:00"), [["GM-02", 1]], charity).offer).toBeNull(); // time_window
+    expect(q(at(8), [["GM-02", 1]], { ...charity, advent: { pairConfirmed: true } }).offer).toBeNull(); // referral_pair
+    expect(q(at(14), [["GM-02", 1]], charity)).not.toHaveProperty("adventClaim"); // first_orders
+    expect(q(at(9), [["GM-02", 1]], { ...charity, code: { type: "ADVENT", code: "ADV9-X", day: "2026-12-09" } }).offer).toBeNull(); // promo_code
+    // Extras: no gift, no free delivery perk; the voucher only.
+    expect(q(at(6), [["GM-02", 1]], charity).adventPerks).toBeUndefined();
+    expect(q(at(5), [["GM-02", 1]], charity).adventPerks).toBeUndefined();
+    expect(perks(q(at(23), [["GM-02", 1]], charity))).toEqual(["voucher@23"]);
+
+    // Orders: the first_orders counter isn't touched, a promo code isn't used up, the voucher is issued.
+    const donate = (over: Record<string, unknown> = {}) =>
+      createOrder({ ...input(when, over), charity: true }, { source: "web", now: when }).then((r) => r.order);
+    setNow(at(14));
+    const d14 = await donate();
+    expect(d14.quote.offer).toBeNull();
+    expect(d14.quote.total).toBe(580);
+    expect((await web()).quote.offer).toMatchObject({ id: "ADVENT", discount: 145 });
+
+    setNow(at(9));
+    const { created } = await createAdventPromoCodes({ day: "2026-12-09", count: 1, maxUses: 1 });
+    const d9 = await donate({ code: created[0] });
+    expect(d9.quote.offer).toBeNull();
+    expect(d9.code).toMatchObject({ applied: false, rejected: "charity" });
+    expect((await web({ code: created[0] })).code?.applied).toBe(true); // the single use was still free
+
+    setNow(at(23));
+    const d23 = await donate();
+    expect(d23.quote.offer).toBeNull();
+    expect(d23.advent?.voucher?.code).toMatch(/^CADOU23-/);
+    expect(adventDayOn("2026-12-23")?.voucher).toBeDefined();
   });
 });
