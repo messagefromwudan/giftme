@@ -511,21 +511,16 @@
     text-transform: uppercase;
   }
 
-  /* Today's big door */
+  /* Today's big door. Stacked over the wall (phone, tablet) it stays door-sized; next to the wall
+     (from 1152px, the full width of the page) it is as tall as the wall: the frame, the compartment and its back fill the
+     column, and the buttons sit at the bottom. */
   .adv-stage {
     position: relative;
+    width: 100%;
+    max-width: 36rem;
+    margin-inline: auto;
     padding-left: 15%;
     scroll-margin-top: 6rem;
-  }
-
-  @media (min-width: 48rem) {
-    .adv-stage {
-      padding-left: 19%;
-    }
-
-    .adv-frame {
-      perspective: 2600px;
-    }
   }
 
   .adv-frame {
@@ -549,6 +544,30 @@
     inset: 0;
   }
 
+  @media (min-width: 72rem) {
+    .adv-stage {
+      display: flex;
+      flex-direction: column;
+      max-width: none;
+      height: 100%;
+      padding-left: 14%;
+    }
+
+    .adv-frame {
+      flex: 1;
+      perspective: 3600px;
+    }
+
+    .adv-stage--closed .adv-frame {
+      flex: none;
+    }
+
+    .adv-stage:not(.adv-stage--closed) .adv-box,
+    .adv-stage:not(.adv-stage--closed) .adv-back {
+      height: 100%;
+    }
+  }
+
   /* The compartment behind the door: four cardboard walls, darkest at the top. */
   .adv-box {
     border-width: 12px;
@@ -560,7 +579,9 @@
 
   .adv-back {
     position: relative;
-    padding: 1.3rem 0.95rem 1.5rem;
+    display: flex;
+    flex-direction: column;
+    padding: 1.2rem 0.95rem 1.3rem;
     background: #141414;
     box-shadow:
       inset 14px 16px 22px rgb(0 0 0 / 0.75),
@@ -569,19 +590,19 @@
 
   @media (min-width: 40rem) {
     .adv-box {
-      border-width: 24px;
+      border-width: 16px;
     }
 
     .adv-back {
-      padding: 1.8rem 1.75rem 2rem;
+      padding: 1.3rem 1.4rem 1.4rem;
     }
   }
 
   .adv-bow {
     position: absolute;
-    top: -2.1rem;
-    left: -1rem;
-    width: 3.4rem;
+    top: -1.1rem;
+    left: -1.1rem;
+    width: 2.8rem;
     height: auto;
     transform: rotate(-14deg);
     filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.5));
@@ -614,10 +635,16 @@
     }
   }
 
+  /* Smaller buttons inside the door, so the offer fits next to the wall of doors. */
+  .adv-back .btn {
+    min-height: 2.6rem;
+    padding: 0.5rem 1.15rem;
+  }
+
   .adv-pill {
     display: inline-block;
-    margin-top: 1rem;
-    padding: 0.5rem 1.1rem;
+    padding: 0.28rem 0.75rem;
+    font-size: 0.8rem;
     white-space: nowrap;
     border-radius: 999px;
     background: var(--color-red);

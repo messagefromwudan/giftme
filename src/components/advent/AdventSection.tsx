@@ -50,7 +50,7 @@ export function AdventSection({ lang, schedule }: { lang: Locale; schedule: Adve
           <p className="mx-auto mt-5 max-w-[54ch] text-lg leading-relaxed">{t.copy}</p>
         </header>
 
-        <div className="mt-14 grid items-start gap-20 md:mt-16 md:gap-14 md:grid-cols-[minmax(0,1.12fr)_minmax(0,1fr)] lg:gap-16">
+        <div className="mt-14 grid items-start gap-20 md:mt-16 min-[72rem]:grid-cols-2 min-[72rem]:items-stretch min-[72rem]:gap-14">
           <TodayDoor key={today} lang={lang} day={day} offer={offer} />
           <DoorWall lang={lang} day={day} hasOffer={offer !== null} />
         </div>
@@ -116,20 +116,26 @@ function TodayDoor({ lang, day, offer }: { lang: Locale; day: number; offer: Adv
   const single = offer.boxes.length === 1 ? offer.boxes[0] : null;
   const box = single ? getBox(single.id)! : null;
   const showPrice = single?.offerPrice != null && single.offerPrice < single.price;
+  // With the small cards on the door, the line naming the same boxes would only repeat them.
+  const cards = !single && offer.boxes.length > 1;
+  const details = cards ? offer.details.filter((d) => !d.ro.startsWith("Boxurile din ofertă:")) : offer.details;
   return (
     // Keyboard users reaching the offer before the animation open the door at once.
     <div id="advent-azi" ref={stage} className="adv-stage" data-open={open} onFocus={() => setOpen(true)}>
       <div className="adv-frame">
         <div className="adv-box">
           <div className="adv-back">
-            <p className="hand text-center text-[2.3rem] leading-none text-white">{t.offerOfDay}</p>
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+              <p className="hand text-[1.9rem] leading-none text-white">{t.offerOfDay}</p>
+              <p className="adv-pill">{t.onlyToday(day)}</p>
+            </div>
             {box && single && (
-              <div className="relative mt-5">
+              <div className="relative mt-4">
                 <BoxImage
                   box={box}
                   lang={lang}
-                  sizes="(min-width: 1152px) 380px, (min-width: 768px) 32vw, 72vw"
-                  className="aspect-[4/3] w-full rounded-2xl ring-2 ring-white/10"
+                  sizes="(min-width: 1152px) 420px, 520px"
+                  className="aspect-[16/10] w-full rounded-2xl ring-2 ring-white/10 min-[72rem]:aspect-[2/1]"
                 />
                 <Image src="/img/funda.png" alt="" width={240} height={318} sizes="64px" className="adv-bow" />
                 <p className="adv-sticker">
@@ -138,7 +144,9 @@ function TodayDoor({ lang, day, offer }: { lang: Locale; day: number; offer: Adv
                 </p>
               </div>
             )}
-            <h3 className={`text-[1.9rem] leading-tight text-white sm:text-[2.2rem] ${box ? "mt-5" : "mt-4"}`}>{offer.title[lang]}</h3>
+            <h3 className={`text-[1.55rem] leading-tight text-balance text-white sm:text-[1.8rem] ${box ? "mt-4" : "mt-3"}`}>
+              {offer.title[lang]}
+            </h3>
             {single && (
               <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-display text-lg font-bold text-white/85">{single.name}</span>
@@ -147,28 +155,35 @@ function TodayDoor({ lang, day, offer }: { lang: Locale; day: number; offer: Adv
                     <span className="sr-only">{t.oldPrice}</span>
                     <s className="font-display text-xl font-bold text-[#a8a8a8] decoration-2">{single.price} MDL</s>
                     <span className="sr-only">{t.newPrice}</span>
-                    <strong className="font-display text-[2.9rem] font-black leading-none text-white sm:text-6xl">{single.offerPrice} MDL</strong>
+                    <strong className="font-display text-[2.4rem] font-black leading-none text-white sm:text-[2.7rem]">
+                      {single.offerPrice} MDL
+                    </strong>
                   </>
                 ) : (
                   <strong className="font-display text-2xl font-black text-white">{single.price} MDL</strong>
                 )}
               </p>
             )}
-            {!single && offer.boxes.length > 1 && (
-              <ul className="mt-4 grid grid-cols-3 gap-2">
+            {cards && (
+              <ul className="mt-3 grid grid-cols-3 gap-2">
                 {offer.boxes.map((b) => {
                   const bx = getBox(b.id)!;
                   return (
                     <li key={b.id}>
-                      <Link href={href(lang, `/cutii/${b.slug}/`)} className="block rounded-xl bg-white/5 p-1.5 text-white ring-1 ring-white/10 hover:bg-white/10">
-                        <BoxImage box={bx} lang={lang} decorative sizes="120px" className="aspect-[4/3] w-full rounded-lg" />
-                        <span className="mt-1 block text-[0.7rem] font-semibold leading-tight">{b.name.replace(/^BOX /, "")}</span>
+                      <Link
+                        href={href(lang, `/cutii/${b.slug}/`)}
+                        className="block rounded-xl bg-white/5 p-1 text-white ring-1 ring-white/10 hover:bg-white/10"
+                      >
+                        <BoxImage box={bx} lang={lang} decorative sizes="120px" className="aspect-[16/10] w-full rounded-lg" />
+                        <span className="mt-1 block truncate px-0.5 text-[0.68rem] font-semibold leading-tight">
+                          {b.name.replace(/^BOX /, "")}
+                        </span>
                         {b.offerPrice != null && b.offerPrice < b.price ? (
-                          <span className="block text-xs">
+                          <span className="block px-0.5 text-xs">
                             <s className="text-white/60">{b.price}</s> <strong>{b.offerPrice} MDL</strong>
                           </span>
                         ) : (
-                          <span className="block text-xs text-white/80">{b.price} MDL</span>
+                          <span className="block px-0.5 text-xs text-white/80">{b.price} MDL</span>
                         )}
                       </Link>
                     </li>
@@ -176,18 +191,19 @@ function TodayDoor({ lang, day, offer }: { lang: Locale; day: number; offer: Adv
                 })}
               </ul>
             )}
-            {offer.details.length > 0 && (
-              <ul className="mt-4 space-y-1.5 text-[0.95rem] leading-snug text-white/90">
-                {offer.details.map((d) => (
+            {details.length > 0 && (
+              <ul className="mt-3 space-y-1 text-[0.9rem] leading-snug text-white/90">
+                {details.map((d) => (
                   <li key={d.ro} className="flex gap-2">
-                    <span aria-hidden="true" className="text-[#ff8a92]">✦</span>
+                    <span aria-hidden="true" className="text-[#ff8a92]">
+                      ✦
+                    </span>
                     <span>{d[lang]}</span>
                   </li>
                 ))}
               </ul>
             )}
-            <p className="adv-pill">{t.onlyToday(day)}</p>
-            <div className="mt-6 flex flex-col items-start gap-3 text-white">
+            <div className="mt-auto flex flex-wrap items-center gap-3 pt-5 text-white">
               {offer.instagramOnly ? (
                 <a href={INSTAGRAM.url} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
                   <SocialIcon id="instagram" /> {t.instagramCta} {INSTAGRAM.handle}
@@ -240,40 +256,47 @@ function DoorFace({ lang, day }: { lang: Locale; day: number }) {
 function DoorWall({ lang, day, hasOffer }: { lang: Locale; day: number; hasOffer: boolean }) {
   const t = getDict(lang).advent;
   return (
-    <div>
-      <h3 className="text-2xl sm:text-3xl">{t.wallTitle}</h3>
-      <ol className="adv-wall mt-5">
-        {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
-          <li key={d} style={{ order: VISUAL_ORDER.indexOf(d) }} className={WIDE.has(d) ? "adv-wide" : undefined}>
-            {d < day ? (
-              <div role="img" aria-label={t.doorPast(d)} className="adv-mini adv-mini--past">
-                <span aria-hidden="true" className="adv-mini-num">
-                  {d}
-                </span>
-                <span aria-hidden="true" className="adv-mini-leaf" />
-              </div>
-            ) : d === day ? (
-              <a href="#advent-azi" aria-label={hasOffer ? t.doorToday(d) : t.doorTodaySoon(d)} className="adv-mini adv-mini--today adv-face">
-                <span aria-hidden="true" className="adv-notch" />
-                <Image src="/img/funda.png" alt="" width={240} height={318} sizes="40px" className="adv-mini-bow" />
-                <span aria-hidden="true" className="adv-mini-num">
-                  {d}
-                </span>
-                <span aria-hidden="true" className="adv-mini-tag">
-                  {t.today}
-                </span>
-              </a>
-            ) : (
-              <div role="img" aria-label={t.doorFuture(d)} className="adv-mini adv-face">
-                <span aria-hidden="true" className="adv-notch" />
-                <span aria-hidden="true" className="adv-mini-num">
-                  {d}
-                </span>
-              </div>
-            )}
-          </li>
-        ))}
-      </ol>
+    // Next to a taller door, "tomorrow" moves to the bottom so both columns end on the same line.
+    <div className="min-[72rem]:flex min-[72rem]:flex-col min-[72rem]:justify-between">
+      <div>
+        <h3 className="text-2xl sm:text-3xl">{t.wallTitle}</h3>
+        <ol className="adv-wall mt-5">
+          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
+            <li key={d} style={{ order: VISUAL_ORDER.indexOf(d) }} className={WIDE.has(d) ? "adv-wide" : undefined}>
+              {d < day ? (
+                <div role="img" aria-label={t.doorPast(d)} className="adv-mini adv-mini--past">
+                  <span aria-hidden="true" className="adv-mini-num">
+                    {d}
+                  </span>
+                  <span aria-hidden="true" className="adv-mini-leaf" />
+                </div>
+              ) : d === day ? (
+                <a
+                  href="#advent-azi"
+                  aria-label={hasOffer ? t.doorToday(d) : t.doorTodaySoon(d)}
+                  className="adv-mini adv-mini--today adv-face"
+                >
+                  <span aria-hidden="true" className="adv-notch" />
+                  <Image src="/img/funda.png" alt="" width={240} height={318} sizes="40px" className="adv-mini-bow" />
+                  <span aria-hidden="true" className="adv-mini-num">
+                    {d}
+                  </span>
+                  <span aria-hidden="true" className="adv-mini-tag">
+                    {t.today}
+                  </span>
+                </a>
+              ) : (
+                <div role="img" aria-label={t.doorFuture(d)} className="adv-mini adv-face">
+                  <span aria-hidden="true" className="adv-notch" />
+                  <span aria-hidden="true" className="adv-mini-num">
+                    {d}
+                  </span>
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
       <div className="adv-next">
         {day < 31 && (
           <span aria-hidden="true" className="adv-next-tile">
