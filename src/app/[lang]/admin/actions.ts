@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { ADMIN_COOKIE, newSessionValue, passwordMatches, requireAdmin } from "@/lib/admin-auth";
 import { OrderError, confirmAdventPair, getOrder, patchOrder, setGiftQuote, updateStatus, type GiftQuoteStatus } from "@/lib/orders";
 import { createAdventPromoCodes } from "@/lib/codes";
+import { setVideoLinkMessage } from "@/lib/messages";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/status";
 import { giftQuote, send, sendStatusEmail } from "@/lib/emails";
 import { clientIp, LIMITS, rateLimit } from "@/lib/ratelimit";
@@ -96,6 +97,28 @@ export async function giftStep(form: FormData) {
     o.history.push({ status: o.status, at: new Date().toISOString(), by: "admin", note: `GM-09: ${step}` });
   });
   revalidatePath("/admin");
+}
+
+// ---------- QR message: video link ----------
+
+export type VideoLinkResult = { ok?: string; error?: string };
+
+/**
+ * A video too big for the 50 MB upload (e.g. 6 GB) lives at YouTube (Unlisted) or Vimeo; the order's
+ * QR message embeds it. Admin only: customers cannot add links from the form.
+ */
+export async function saveVideoLink(_: unknown, form: FormData): Promise<VideoLinkResult> {
+  await requireAdmin();
+  const order = await getOrder(String(form.get("id") ?? ""));
+  if (!order) return { error: "Comanda nu există." };
+  try {
+    await setVideoLinkMessage(order, String(form.get("link") ?? ""));
+  } catch (e) {
+    if (e instanceof OrderError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/admin");
+  return { ok: "Salvat. Același cod QR deschide acum videoul." };
 }
 
 // ---------- December Advent ----------

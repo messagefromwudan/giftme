@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { VIDEO_FRAME_ORIGINS } from "./src/lib/video-link";
 
 // script.google.com: the launch RSVP form posts to Google Apps Script.
 // fonts.googleapis.com / gstatic: the RSVP page loads its own Google Fonts.
@@ -13,6 +14,8 @@ const csp = [
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   `media-src 'self' blob: ${supabase}`.trim(),
+  // Only the embedded players of QR messages with a video link (YouTube without cookies, Vimeo).
+  `frame-src ${VIDEO_FRAME_ORIGINS.join(" ")}`,
   `connect-src 'self' https://script.google.com https://script.googleusercontent.com https://va.vercel-scripts.com ${supabase}`.trim(),
   "form-action 'self' https://script.google.com",
   "frame-ancestors 'none'",

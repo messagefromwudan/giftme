@@ -62,6 +62,21 @@ async function Message({ params }: { params: PageProps<"/[lang]/mesaj/[id]">["pa
         {m.kind === "video" && m.mediaUrl && (
           <video src={m.mediaUrl} controls playsInline preload="metadata" className="aspect-video w-full rounded-2xl bg-ink" />
         )}
+        {m.kind === "video_link" && m.embedUrl && (
+          // Embedded player (youtube-nocookie.com / player.vimeo.com), same frame as the video above.
+          // The page sends no referrer, but YouTube refuses to play without one (error 153), so this
+          // frame alone sends the site's origin (never the path with the message id).
+          <iframe
+            src={m.embedUrl}
+            title={t.forYou(m.recipient)}
+            className="aspect-video w-full rounded-2xl bg-ink"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups allow-popups-to-escape-sandbox"
+            allow="fullscreen; picture-in-picture; encrypted-media"
+            allowFullScreen
+          />
+        )}
       </div>
 
       <PassItOn lang={lang} messageId={m.id} initial={m.passCode ? { code: m.passCode.code, expiresAt: m.passCode.expiresAt } : null} />

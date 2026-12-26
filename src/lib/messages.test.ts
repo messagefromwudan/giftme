@@ -8,9 +8,13 @@ import {
   messageForRecipient,
   orderForMessages,
   revealPassCode,
+  commitMediaUpload,
+  currentMessage,
   saveTextMessage,
+  setVideoLinkMessage,
   startMediaUpload,
 } from "./messages";
+import { db } from "./db";
 
 const order = (source: "web" | "agent_api" = "web") =>
   createOrder(
@@ -80,5 +84,87 @@ describe("QR messages", () => {
     await expect(startMediaUpload(o, "application/pdf", 1000)).rejects.toMatchObject({ code: "UNSUPPORTED_TYPE" });
     await expect(startMediaUpload(o, "video/mp4", 60 * 1024 * 1024)).rejects.toMatchObject({ code: "TOO_LARGE" });
     await expect(saveTextMessage(o, " ")).rejects.toMatchObject({ code: "INVALID_TEXT" });
+  });
+});
+
+describe("QR messages with a video link (admin only)", () => {
+  const LINK = "https://youtu.be/r-z8tLRyYfI";
+
+  it("the recipient page gets an embed address on youtube-nocookie.com, same id and page as any message", async () => {
+    const o = await order();
+    const m = await setVideoLinkMessage(o, LINK);
+    expect(m.id.length).toBeGreaterThanOrEqual(32);
+    expect(await messageForRecipient(m.id)).toMatchObject({
+      kind: "video_link",
+      embedUrl: "https://www.youtube-nocookie.com/embed/r-z8tLRyYfI?rel=0&playsinline=1",
+      mediaUrl: null,
+      recipient: "Ion",
+      passCode: null,
+    });
+    expect((await currentMessage(o.id))?.id).toBe(m.id);
+  });
+
+  it("an existing message is converted in place: same id (same QR), file removed, reveal state kept", async () => {
+    const o = await order();
+    const text = await saveTextMessage(o, "mesaj text");
+    const { code } = await revealPassCode(text.id);
+    const m = await setVideoLinkMessage(o, LINK);
+    expect(m.id).toBe(text.id);
+    const view = await messageForRecipient(text.id);
+    expect(view).toMatchObject({ kind: "video_link", text: null, passCode: { code } });
+    expect((await db().messagesForOrder(o.id)).length).toBe(1);
+  });
+
+  it("replaces an uploaded video without leaving its file or a second message behind", async () => {
+    const o = await order();
+    const path = `${o.id}/upload.mp4`;
+    await db().insertMessage({
+      id: "u".repeat(32),
+      orderId: o.id,
+      kind: "video",
+      mimeType: "video/mp4",
+      sizeBytes: 1000,
+      storagePath: path,
+      createdAt: new Date().toISOString(),
+    });
+    const removed: string[] = [];
+    db().media.remove = async (paths: string[]) => void removed.push(...paths);
+    const m = await setVideoLinkMessage(o, LINK);
+    expect(m.id).toBe("u".repeat(32)); // same message, same QR
+    expect(removed).toEqual([path]);
+    const all = await db().messagesForOrder(o.id);
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ kind: "video_link", videoProvider: "youtube", videoId: "r-z8tLRyYfI" });
+    expect(all[0].storagePath).toBeUndefined();
+  });
+
+  it("rejects links that are not YouTube or Vimeo, and cancelled orders", async () => {
+    const o = await order();
+    for (const bad of ["https://evil.com/x", "http://youtu.be/r-z8tLRyYfI", "javascript:alert(1)", ""]) {
+      await expect(setVideoLinkMessage(o, bad)).rejects.toMatchObject({ code: "INVALID_VIDEO_LINK" });
+    }
+    expect(await currentMessage(o.id)).toBeNull();
+    await expect(setVideoLinkMessage({ ...o, status: "cancelled" }, LINK)).rejects.toMatchObject({ code: "CANCELLED" });
+  });
+
+  it("a buyer cannot turn a link message into an upload", async () => {
+    const o = await order();
+    const m = await setVideoLinkMessage(o, LINK);
+    await expect(commitMediaUpload(o, m.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("same deletion rules as every message: 30 days after reveal; never-revealed only from 27 June 2027", async () => {
+    const revealed = await setVideoLinkMessage(await order(), LINK);
+    await revealPassCode(revealed.id);
+    const neverRevealed = await setVideoLinkMessage(await order(), "https://vimeo.com/123456789/a1b2c3d4e5");
+
+    expect(await deleteExpiredMessages(new Date(Date.now() + 29 * 86_400_000))).toBe(0);
+    expect(await deleteExpiredMessages(new Date(Date.now() + 31 * 86_400_000))).toBe(1);
+    expect(await messageForRecipient(revealed.id)).toBeNull();
+
+    expect(await deleteUnrevealedMessages(new Date("2027-06-26T20:59:59Z"))).toBe(0);
+    expect(await messageForRecipient(neverRevealed.id)).toMatchObject({ embedUrl: "https://player.vimeo.com/video/123456789?h=a1b2c3d4e5&dnt=1" });
+    expect(await deleteUnrevealedMessages(new Date("2027-06-26T21:00:00Z"))).toBe(1);
+    expect(await messageForRecipient(neverRevealed.id)).toBeNull();
   });
 });

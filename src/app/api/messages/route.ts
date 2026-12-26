@@ -43,7 +43,8 @@ export async function POST(req: Request) {
     return json({
       message: m
         ? {
-            kind: m.kind,
+            // A video link looks like any other video to the buyer: same tab, same QR code.
+            kind: m.kind === "video_link" ? "video" : m.kind,
             text: m.body ?? null,
             url: messageUrl(m.id, order.siteOrigin),
             qrSvg: await qrSvg(messageUrl(m.id, order.siteOrigin)),

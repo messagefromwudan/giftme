@@ -7,22 +7,30 @@ import { chisinauDate } from "./pricing";
 import { createPassItOnCode } from "./codes";
 import { db } from "./db";
 import { findOrderForCustomer, OrderError, type Order } from "./orders";
+import { embedUrl, isValidVideoRef, parseVideoLink, type VideoProvider } from "./video-link";
 
 // QR messages: the buyer records audio/video (or writes text); the recipient scans the QR code
 // on the box and opens /mesaj/[id]. Media lives in the private `messages` bucket and is only
 // served through short-lived signed URLs. Everything is deleted 30 days after the recipient
 // reveals their PASS-IT-ON code.
+// A video too big for the upload limit can instead be a LINK to YouTube (Unlisted) or Vimeo, added
+// by the team in the admin ("video_link"): same QR code and page, the video stays at the provider.
 
 export type Message = {
   /** Long and unguessable: it is the only key to /mesaj/[id]. */
   id: string;
   orderId: string;
-  kind: "audio" | "video" | "text";
+  kind: "audio" | "video" | "text" | "video_link";
   body?: string;
   /** Set only once the upload is verified. */
   storagePath?: string;
   mimeType?: string;
   sizeBytes?: number;
+  /** video_link only: the parts of the link (the raw address is never stored). */
+  videoProvider?: VideoProvider;
+  videoId?: string;
+  /** Vimeo privacy hash of unlisted videos. */
+  videoHash?: string;
   createdAt: string;
   revealedAt?: string;
   passCode?: string;
@@ -51,7 +59,11 @@ export const baseMime = (m: string) => m.split(";")[0].trim().toLowerCase();
 
 export const messageUrl = (id: string, siteOrigin?: string) => `${orderBaseUrl(siteOrigin)}/mesaj/${id}/`;
 
-export const isReady = (m: Message) => m.kind === "text" ? Boolean(m.body) : Boolean(m.storagePath);
+export const isReady = (m: Message) => {
+  if (m.kind === "text") return Boolean(m.body);
+  if (m.kind === "video_link") return isValidVideoRef({ provider: m.videoProvider, id: m.videoId, hash: m.videoHash });
+  return Boolean(m.storagePath);
+};
 
 /** The buyer proves ownership with the tracking token from their confirmation email. */
 export async function orderForMessages(orderId: string, token: string): Promise<Order> {
@@ -110,7 +122,9 @@ export async function startMediaUpload(order: Order, mimeType: string, size: num
 /** Step 2: confirm the file really arrived, then make it the order's message. */
 export async function commitMediaUpload(order: Order, messageId: string) {
   const m = await db().getMessage(messageId);
-  if (!m || m.orderId !== order.id || m.kind === "text") throw new OrderError("NOT_FOUND", "Unknown upload");
+  if (!m || m.orderId !== order.id || m.kind === "text" || m.kind === "video_link") {
+    throw new OrderError("NOT_FOUND", "Unknown upload");
+  }
   const ext = MEDIA_TYPES[m.mimeType ?? ""]?.ext;
   const path = `${order.id}/${m.id}.${ext}`;
   try {
@@ -120,6 +134,41 @@ export async function commitMediaUpload(order: Order, messageId: string) {
   }
   m.storagePath = path;
   await db().saveMessage(m);
+  await removeOthers(order.id, m.id);
+  return m;
+}
+
+/**
+ * Admin only: the order's message becomes an embedded YouTube/Vimeo video. If the order already has
+ * a message it is converted in place, so its id (and the QR code, maybe already printed) stays the
+ * same, and any uploaded file is removed. The PASS-IT-ON code and the deletion dates carry over.
+ */
+export async function setVideoLinkMessage(order: Order, link: string) {
+  const ref = parseVideoLink(link);
+  if (!ref) {
+    throw new OrderError("INVALID_VIDEO_LINK", "Doar linkuri https către YouTube (youtube.com, youtu.be) sau Vimeo");
+  }
+  if (order.status === "cancelled") throw new OrderError("CANCELLED", "Comanda este anulată");
+  const existing = await currentMessage(order.id);
+  const m: Message = {
+    // An existing message keeps its id, date and reveal/deletion state; only the content changes.
+    id: existing?.id ?? newId(),
+    orderId: order.id,
+    kind: "video_link",
+    videoProvider: ref.provider,
+    videoId: ref.id,
+    ...(ref.hash ? { videoHash: ref.hash } : {}),
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    ...(existing?.revealedAt ? { revealedAt: existing.revealedAt } : {}),
+    ...(existing?.passCode ? { passCode: existing.passCode } : {}),
+    ...(existing?.deleteAfter ? { deleteAfter: existing.deleteAfter } : {}),
+  };
+  if (existing) {
+    await db().saveMessage(m);
+    if (existing.storagePath) await db().media.remove([existing.storagePath]);
+  } else {
+    await db().insertMessage(m);
+  }
   await removeOthers(order.id, m.id);
   return m;
 }
@@ -137,6 +186,8 @@ export async function messageForRecipient(id: string) {
     kind: m.kind,
     text: m.body ?? null,
     mediaUrl,
+    /** video_link: the embed address, always rebuilt from the stored, re-validated parts. */
+    embedUrl: m.kind === "video_link" ? embedUrl({ provider: m.videoProvider!, id: m.videoId!, hash: m.videoHash }) : null,
     mimeType: m.mimeType ?? null,
     recipient: order.recipient.name,
     occasion: order.personalization.occasion,

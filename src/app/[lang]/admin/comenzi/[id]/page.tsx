@@ -5,8 +5,10 @@ import { CHARITY, RULES, getBox, ruleDate } from "@/lib/catalog";
 import { editionNumbersText, getOrder, type Order } from "@/lib/orders";
 import { adventTeamNotes, recordUrl, trackUrl } from "@/lib/emails";
 import { currentMessage, messageUrl, qrSvg } from "@/lib/messages";
+import { providerName } from "@/lib/video-link";
 import { ORDER_STATUSES } from "@/lib/status";
 import { changeStatus, giftStep, quoteGift } from "../../actions";
+import { VideoLinkForm } from "./VideoLinkForm";
 import { AdminGate, AdminProblem, STORAGE_PROBLEM, StatusBadge, adminLabel, chisinauTime, loadOrProblem } from "../../ui";
 
 export const metadata: Metadata = { title: "Admin · comandă", robots: { index: false, follow: false } };
@@ -191,39 +193,50 @@ async function MessageCard({ o }: { o: Order }) {
   const loaded = await loadOrProblem(() => currentMessage(o.id));
   if (!loaded.ok) return <Card title="Mesaj QR">Mesajul nu poate fi încărcat acum.</Card>;
   const m = loaded.data;
-  if (!m) {
-    return (
-      <Card title="Mesaj QR">
-        <p className="text-sm">Clientul nu a înregistrat încă mesajul.</p>
-        <p className="mt-2 break-all text-xs text-muted">
-          Link pentru client: <a className="underline" href={recordUrl(o)}>{recordUrl(o)}</a>
-        </p>
-      </Card>
-    );
-  }
-  const url = messageUrl(m.id, o.siteOrigin);
-  const svg = await qrSvg(url);
+  const url = m ? messageUrl(m.id, o.siteOrigin) : null;
+  const svg = url ? await qrSvg(url) : null;
+  // One Card with the video-link form always in the same place, so its "saved" note survives the
+  // switch from "no message yet" to "message with QR code".
   return (
-    <Card title="Mesaj QR (de tipărit pe cutie)">
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="w-40 rounded-xl bg-white p-2 ring-1 ring-black/10" role="img" aria-label="Cod QR" dangerouslySetInnerHTML={{ __html: svg }} />
-        <Rows
-          rows={[
-            ["Tip", m.kind],
-            ["Creat", chisinauTime(m.createdAt)],
-            ["Cod PASS-IT-ON", m.passCode ? `${m.passCode} (dezvăluit ${chisinauTime(m.revealedAt!)})` : "nedezvăluit"],
-            [
-              "Se șterge",
-              m.deleteAfter
-                ? chisinauTime(m.deleteAfter)
-                : `la ${RULES.dataRetentionDaysAfterReveal} de zile după dezvăluire sau pe ${ruleDate(RULES.unrevealedMessagesDeleteOn, "ro")}`,
-            ],
-          ]}
-        />
-      </div>
-      <p className="mt-3 break-all text-xs text-muted">
-        <a className="underline" href={url} target="_blank">{url}</a>
-      </p>
+    <Card title={m ? "Mesaj QR (de tipărit pe cutie)" : "Mesaj QR"}>
+      {!m || !url || !svg ? (
+        <>
+          <p className="text-sm">Clientul nu a înregistrat încă mesajul.</p>
+          <p className="mt-2 break-all text-xs text-muted">
+            Link pentru client: <a className="underline" href={recordUrl(o)}>{recordUrl(o)}</a>
+          </p>
+        </>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-start gap-4">
+            <div className="w-40 rounded-xl bg-white p-2 ring-1 ring-black/10" role="img" aria-label="Cod QR" dangerouslySetInnerHTML={{ __html: svg }} />
+            <Rows
+              rows={[
+                ["Tip", m.kind === "video_link" ? `link video (${providerName(m.videoProvider!)})` : m.kind],
+                ["Creat", chisinauTime(m.createdAt)],
+                ["Cod PASS-IT-ON", m.passCode ? `${m.passCode} (dezvăluit ${chisinauTime(m.revealedAt!)})` : "nedezvăluit"],
+                [
+                  "Se șterge",
+                  m.deleteAfter
+                    ? chisinauTime(m.deleteAfter)
+                    : `la ${RULES.dataRetentionDaysAfterReveal} de zile după dezvăluire sau pe ${ruleDate(RULES.unrevealedMessagesDeleteOn, "ro")}`,
+                ],
+              ]}
+            />
+          </div>
+          <p className="mt-3 break-all text-xs text-muted">
+            <a className="underline" href={url} target="_blank">{url}</a>
+          </p>
+          {m.kind === "video_link" && (
+            <p className="mt-3 rounded-xl bg-yellow-100 p-3 text-sm">
+              Videoul stă la {providerName(m.videoProvider!)}, nu pe serverul nostru. Când mesajul se șterge de aici (
+              {m.deleteAfter ? chisinauTime(m.deleteAfter) : `pe ${ruleDate(RULES.unrevealedMessagesDeleteOn, "ro")} dacă nu e dezvăluit`}), șterge
+              videoul și din contul {providerName(m.videoProvider!)}, ca promisiunea din politica de confidențialitate să rămână adevărată.
+            </p>
+          )}
+        </>
+      )}
+      <VideoLinkForm orderId={o.id} hasMessage={Boolean(m)} />
     </Card>
   );
 }

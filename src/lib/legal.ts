@@ -57,7 +57,7 @@ export const TERMS: LegalDoc = {
 export const PRIVACY: LegalDoc = {
   path: "/confidentialitate/",
   title: "Politica de confidențialitate",
-  updated: "25 octombrie 2026",
+  updated: "26 decembrie 2026",
   blocks: [
     {
       p: `${SITE.legalName} („GiftMe!”, „noi”) este o firmă de exercițiu a elevilor de la CEEF Chișinău. Această pagină explică ce date personale colectăm prin giftme.site, de ce și cât timp le păstrăm.`,
@@ -69,6 +69,7 @@ export const PRIVACY: LegalDoc = {
         "**Confirmarea prezenței la lansare** (pagina /confirma-prezenta/): numele, emailul și răspunsul tău. Detaliile sunt mai jos, la „Confirmarea prezenței la lansare”.",
         "**Comenzi** (comenzi de exercițiu): numele, emailul și telefonul tău, numele destinatarului, adresa și data livrării, textele de personalizare și, pentru YOUR BOX, cadoul ales. Le folosim ca să pregătim comanda, să-ți trimitem emailuri despre ea și pentru evidența contabilă a firmei de exercițiu.",
         `**Mesajul pentru codul QR**: înregistrarea audio/video sau textul pe care îl lași destinatarului. Fișierele stau într-un spațiu de stocare privat și se deschid doar printr-un link temporar, pentru cine scanează codul QR. Le ștergem la ${RULES.dataRetentionDaysAfterReveal} de zile după ce destinatarul își dezvăluie codul PASS-IT-ON. Mesajele al căror cod nu a fost dezvăluit niciodată se șterg pe ${unrevealed}.`,
+        `**Mesaj video prea mare pentru încărcare**: dacă videoul depășește limita de 50 MB, echipa GiftMe îl poate încărca la YouTube (setat „Unlisted”, adică nu apare în căutări și se vede doar cu linkul) sau la Vimeo, iar pagina mesajului îl arată încorporat, prin playerul lor (youtube-nocookie.com sau player.vimeo.com). Doar echipa poate adăuga un astfel de link; clienții nu pot. În acest caz videoul **nu stă pe serverul nostru**, ci la furnizorul respectiv, iar noi păstrăm la noi doar identificatorul videoului. Când destinatarul deschide mesajul, furnizorul primește adresa lui IP și date tehnice despre browser și îi aplică propria politică de confidențialitate; folosim varianta fără cookie-uri de urmărire a YouTube (youtube-nocookie.com) și opțiunea „do not track” la Vimeo. Oricine are linkul videoului îl poate viziona, de aceea linkul nu îl publicăm nicăieri în afara paginii mesajului. Ștergem identificatorul din baza noastră în aceleași termene ca la celelalte mesaje (${RULES.dataRetentionDaysAfterReveal} de zile după dezvăluirea codului PASS-IT-ON, sau pe ${unrevealed} dacă nu a fost dezvăluit) și, în aceleași termene, ștergem manual videoul din contul de la furnizor.`,
         "**Asistentul AI de pe site** (fereastra de chat, cu „Harta emoției” și întrebările despre GiftMe, și pagina /harta-emotiei/): răspunsurile la chestionar și mesajele pe care le scrii sunt trimise către OpenAI (OpenAI OpCo, LLC, SUA), furnizorul modelului de inteligență artificială, ca să primești un răspuns. Înainte de trimitere, înlocuim automat adresele de email și numerele de telefon din ce ai scris. Noi nu salvăm conversația în baza noastră de date și cerem ca OpenAI să nu o păstreze pentru consultare ulterioară. Conversația rămâne doar în pagina deschisă și dispare când închizi sau reîncarci pagina. Nu scrie în conversație date personale.",
         "**Demonstrația /agent-demo**: trimite către OpenAI doar scenariile pregătite de noi pe pagină și datele de contact ale echipei GiftMe, folosite drept client demonstrativ; nu trimite nimic din ce scriu vizitatorii.",
         "**Comenzi plasate de asistenți AI**: dacă asistentul tău AI plasează o comandă, îți trimitem un email de confirmare; comanda se procesează doar după ce o confirmi.",
@@ -93,7 +94,7 @@ export const PRIVACY: LegalDoc = {
     },
     { h2: "Unde sunt păstrate datele" },
     {
-      p: `Datele comenzilor și mesajele QR sunt păstrate în baza noastră de date și în spațiul de stocare privat (Supabase, servere în Uniunea Europeană). Confirmările de prezență la lansare sunt păstrate în Google Sheets. Site-ul este găzduit de Vercel. Emailurile pleacă din contul nostru ${SITE.email}. Accesul la date îl are doar echipa GiftMe, prin panoul de administrare protejat cu parolă și prin contul Google al echipei.`,
+      p: `Datele comenzilor și mesajele QR sunt păstrate în baza noastră de date și în spațiul de stocare privat (Supabase, servere în Uniunea Europeană); excepție fac mesajele video prea mari pentru încărcare, care stau la YouTube (Unlisted) sau Vimeo, cum este descris mai sus. Confirmările de prezență la lansare sunt păstrate în Google Sheets. Site-ul este găzduit de Vercel. Emailurile pleacă din contul nostru ${SITE.email}. Accesul la date îl are doar echipa GiftMe, prin panoul de administrare protejat cu parolă și prin contul Google al echipei.`,
     },
     { h2: "Cookie-uri" },
     {
@@ -101,7 +102,7 @@ export const PRIVACY: LegalDoc = {
     },
     { h2: "Cu cine împărțim datele" },
     {
-      p: "Nu vindem și nu închiriem datele tale. Le folosim doar prin serviciile tehnice de care avem nevoie ca site-ul să funcționeze: găzduirea (Vercel), baza de date și stocarea (Supabase), confirmările de prezență la lansare, cu emailurile și formularele lor (Google), emailul și asistentul AI (OpenAI OpCo, LLC, din SUA, doar pentru conversațiile cu asistentul de pe site și demonstrația pentru agenți).",
+      p: "Nu vindem și nu închiriem datele tale. Le folosim doar prin serviciile tehnice de care avem nevoie ca site-ul să funcționeze: găzduirea (Vercel), baza de date și stocarea (Supabase), videoul unui mesaj prea mare pentru încărcare (YouTube, din grupul Google, sau Vimeo, doar pentru acel mesaj), confirmările de prezență la lansare, cu emailurile și formularele lor (Google), emailul și asistentul AI (OpenAI OpCo, LLC, din SUA, doar pentru conversațiile cu asistentul de pe site și demonstrația pentru agenți).",
     },
     { h2: "Drepturile tale" },
     {

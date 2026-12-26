@@ -166,6 +166,9 @@ type MessageRow = {
   storage_path: string | null;
   mime_type: string | null;
   size_bytes: number | null;
+  video_provider?: "youtube" | "vimeo" | null;
+  video_id?: string | null;
+  video_hash?: string | null;
   created_at: string;
   revealed_at: string | null;
   pass_code: string | null;
@@ -180,6 +183,8 @@ const messageRow = (m: Message): MessageRow => ({
   storage_path: m.storagePath ?? null,
   mime_type: m.mimeType ?? null,
   size_bytes: m.sizeBytes ?? null,
+  // Only sent for video links: the other kinds keep working before the 20261226 migration is run.
+  ...(m.kind === "video_link" ? { video_provider: m.videoProvider ?? null, video_id: m.videoId ?? null, video_hash: m.videoHash ?? null } : {}),
   created_at: m.createdAt,
   revealed_at: m.revealedAt ?? null,
   pass_code: m.passCode ?? null,
@@ -194,6 +199,9 @@ const fromMessageRow = (r: MessageRow): Message => ({
   ...(r.storage_path ? { storagePath: r.storage_path } : {}),
   ...(r.mime_type ? { mimeType: r.mime_type } : {}),
   ...(r.size_bytes != null ? { sizeBytes: r.size_bytes } : {}),
+  ...(r.video_provider ? { videoProvider: r.video_provider } : {}),
+  ...(r.video_id ? { videoId: r.video_id } : {}),
+  ...(r.video_hash ? { videoHash: r.video_hash } : {}),
   createdAt: r.created_at,
   ...(r.revealed_at ? { revealedAt: r.revealed_at } : {}),
   ...(r.pass_code ? { passCode: r.pass_code } : {}),
